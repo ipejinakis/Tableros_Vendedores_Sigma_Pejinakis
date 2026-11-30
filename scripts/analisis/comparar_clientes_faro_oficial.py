@@ -26,7 +26,7 @@ OFICIAL = {"101": {"100194": [], "100271": [], "100342": ["SMF"], "100827": [], 
            "100": {"100435": ["ET"], "102904": [], "102989": [], "104674": [], "104711": [], "104716": ["CIN", "SMF", "ESP"], "104759": ["ET", "EB"], "104770": [], "104814": [], "104835": ["ET", "EB"], "104837": ["ET"]}}
 LINEA = {"SMF": "SMIRNOFF_ICE_ALM", "CIN": "CINZANO_AASS", "ESP": "ESPUMANTES_SIDRA_AASS", "JA": "FLM_JA_AASS",
          "EB": "ELEMENTOS", "ET": "ELEMENTOS_T"}
-ELEMENTOS = ("1019", "1025", "1026", "2049")            # BLANCOS (+ combo blanco); 2040 = 1026
+ELEMENTOS = ("1019", "1021", "1025", "1026", "2049")            # BLANCOS (+ combo blanco); 2040 = 1026
 ELEMENTOS_T = ("1018", "1022", "1023", "1589", "3210", "2019")   # TINTOS (+ combo tinto)
 
 s = load_settings()

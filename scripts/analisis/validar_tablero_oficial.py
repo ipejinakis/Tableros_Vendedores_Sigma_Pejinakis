@@ -34,7 +34,7 @@ CF = {  # vendedor -> (SMIRNOFF ICE, JA FLM, CINZANO, ESPUMANTES, ELEMENTOS BLAN
     "100": (0, 0, 4, 6, 10), "107": (20, 0, 1, 0, 23), "115": (12, 0, 0, 0, 3), "110": (17, 0, 1, 1, 11), "102": (18, 0, 0, 0, 7),
     "114": (17, 0, 0, 0, 5), "103": (21, 0, 1, 0, 18), "111": (0, 0, 0, 0, 0)}
 LINEAS = ("SMIRNOFF_ICE_ALM", "FLM_JA_AASS", "CINZANO_AASS", "ESPUMANTES_SIDRA_AASS", "ELEMENTOS_BLANCOS")
-ELEMENTOS_BLANCOS = ("1019", "1025", "1026", "2049")
+ELEMENTOS_BLANCOS = ("1019", "1021", "1025", "1026", "2049")
 
 s = load_settings()
 store = Store(s.data_dir, s.store_format)
@@ -70,6 +70,10 @@ lineas["ELEMENTOS_BLANCOS"] = {"nombre": "AS+K+T · Elementos Blancos Salta", "t
 cfg = pd.concat([cfg, pd.DataFrame({"articulo_id": list(ELEMENTOS_BLANCOS), "linea": "ELEMENTOS_BLANCOS", "incluir": True})], ignore_index=True)
 c = TB.club_faro_compras(ventas, dim_art, dim_cli, cfg, ini, corte_cf, lineas)
 c = c.assign(vendedor_id=c["vendedor_id"].astype(str))
+if len(sys.argv) > 3 and sys.argv[3] == "cartera":      # prueba: el cliente cuenta solo para el vendedor al que está asignado en SIGMA
+    cart = dim_cli.drop_duplicates("cliente_id").assign(k=lambda d: d["cliente_id"].astype(str)).set_index("k")["vendedor_predeterminado_id"].astype(str)
+    c = c[c["cliente_id"].astype(str).map(cart) == c["vendedor_id"]]
+    print("*** VARIANTE: Club Faro solo con clientes de la cartera del vendedor ***")
 n = c.groupby(["vendedor_id", "linea"])["cliente_id"].nunique()
 print(f"=== CLUB FARO Peñaflor · corte {corte_cf} (clientes distintos, NC restan, K+T = rubros 02/03/12/81) ===")
 print("  vend   " + "  ".join(f"{l[:12]:>12}" for l in LINEAS))

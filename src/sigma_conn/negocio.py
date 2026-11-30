@@ -161,7 +161,11 @@ TITULARES_CANALES = ("Autoservicios", "Tradicionales", "OP & VTK")
 TITULARES_OBJ_CANAL = {"Autoservicios": 66, "Tradicionales": 362, "OP & VTK": 90}
 TITULARES_SUBCANAL_RUBRO = {"16": "On Premise", "15": "On Premise Noche", "65": "Vinotecas", "75": "Tienda de Bebidas"}
 TITULARES_OBJ_SUBCANAL = {"On Premise": 0, "On Premise Noche": 0, "Vinotecas": 56, "Tienda de Bebidas": 34, "Catering": 0}
-TITULARES_UNIDADES_NO_AS = 3   # Tradicionales (TRAD / ALM): 3 unidades iguales
+TITULARES_UNIDADES_NO_AS = 3   # Tradicionales (TRAD / ALM): 3 unidades iguales (mismo SKU, confirmado por Mauro 2026-11-30)
+# Desde qué día cuenta Peñaflor las compras de 11 Titulares. El objetivo es bimestral, pero el oficial acumula desde antes:
+# validado contra el detalle por cliente de noviembre 2026 (inicio 1/10: 0 falsos positivos; 1/9 o 1/11 empeoran).
+# Clave = primer mes del bimestre (AAAA-MM); sin clave, el conteo arranca con el bimestre.
+TITULARES_INICIO_CONTEO = {"2026-11": "2026-10-01"}
 TITULARES_CANALES_POR_CAJA = ("Autoservicios", "OP & VTK")   # 1 caja cerrada / bulto (OP & VTK confirmado por Juan, 2026-10-06)
 
 

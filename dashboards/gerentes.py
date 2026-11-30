@@ -630,13 +630,15 @@ with tab_11t:
         st.info(f"El bimestre {ini_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} todavía no tiene líneas de 11 Titulares cargadas. "
                 "Se arman en la pestaña Objetivos → 11 Titulares.")
     else:
-        ventas_t, _ = cargar_cobertura(str(store.root), store.fmt, ini_t, fin_t)
-        rt = TB.titulares_resumen(ventas_t, dim_art, dim_cli_t, cfg_t, ini_t, fin_t, corte_b, lineas_t, obj_canal_t, obj_subcanal_t, FER)
+        desde_t = TB.inicio_conteo_titulares(ini_t)
+        ventas_t, _ = cargar_cobertura(str(store.root), store.fmt, desde_t, fin_t)
+        rt = TB.titulares_resumen(ventas_t, dim_art, dim_cli_t, cfg_t, ini_t, fin_t, corte_b, lineas_t, obj_canal_t, obj_subcanal_t, FER, desde_t)
         st.subheader("11 Titulares (Peñaflor): clientes con compra del distribuidor")
         st.caption(f"Período {ini_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} · corte {corte_b:%d/%m/%Y} · avance esperado a hoy: "
                    f"{rt['esperado_pct'] * 100:.0f}% (por días de venta). Los objetivos son del distribuidor entero, no por vendedor. "
                    "Un cliente cuenta en una línea si compró, en un mismo artículo de la línea, 1 caja cerrada o bulto (autoservicios y "
-                   "OP & VTK) o 3 unidades iguales (tradicionales). Canal según el rubro del cliente en SIGMA.")
+                   "OP & VTK) o 3 unidades iguales (tradicionales); las NC restan. Las compras se cuentan desde el "
+                   f"{desde_t:%d/%m/%Y} (como el reporte de Peñaflor). Canal según el rubro del cliente en SIGMA.")
         por_def_t = int((cfg_t["fuente"] == "por defecto (S)").sum())
         if por_def_t:
             st.warning(f"{por_def_t} de {len(cfg_t)} artículos de 11 Titulares cuentan por defecto (INCLUIR vacío en el Excel): "

@@ -408,6 +408,18 @@ def test_club_faro_nc_restan_clientes():
     assert sorted(c.loc[c.linea == "SMIRNOFF", "cliente_id"].unique()) == ["k2"]
 
 
+def test_club_faro_solo_cuentan_clientes_de_la_cartera_del_vendedor():
+    ventas, art, clientes, cfg = _club_faro_datos()
+    ini, fin = date(2026, 9, 1), date(2026, 9, 20)
+    sin_col = TB.club_faro_compras(ventas, art, clientes, cfg, ini, fin)          # sin columna de cartera: no filtra
+    # k1 y k2 son del vendedor 101; k2 pasa a ser de la cartera del 100
+    con = clientes.assign(vendedor_predeterminado_id=["101", "100", "101", "101", "101", "101"])
+    c = TB.club_faro_compras(ventas, art, con, cfg, ini, fin)
+    s101 = c[(c.vendedor_id == "101") & (c.linea == "SMIRNOFF")]
+    assert sorted(s101["cliente_id"].unique()) == ["k1"]                              # k2 es de otro vendedor: no cuenta para el 101
+    assert "k2" in set(sin_col.loc[(sin_col.vendedor_id == "101") & (sin_col.linea == "SMIRNOFF"), "cliente_id"])
+
+
 def test_club_faro_articulos_equivalentes_cuentan_una_vez(monkeypatch):
     ventas, art, clientes, cfg = _club_faro_datos()
     monkeypatch.setattr(N, "CLUB_FARO_ARTICULO_EQUIVALENTE", {"BD2": "BD1"})   # BD2 = mismo producto que BD1
@@ -462,7 +474,7 @@ def _titulares_datos():
         it(7, "T1", "vi1", 6),                  # vinoteca = OP & VTK, 1 caja cerrada (6 u): cuenta (subcanal Vinotecas)
         it(11, "T1", "vi2", 3),                 # OP & VTK con 3 u (media caja): no cuenta, la regla es la caja cerrada
         it(8, "NO", "tr1", 10),                 # artículo con INCLUIR = N: no cuenta
-        it(9, "T1", "as2", 6, tipo="C"),        # NC: no cuenta
+        it(9, "T1", "as2", -6, tipo="C"),       # NC (cantidad negativa): resta, as2 queda en -1
         it(10, "T1", "as2", 6, fecha="2026-09-25"),   # posterior al corte
     ]
     facs = [fa(r["id"], tipo=r["comprobanteTipo"], fecha=r["fecha"], vend=r["vendedor"]) for r in rows]
@@ -476,6 +488,40 @@ def test_titulares_compras_reglas_por_canal():
     assert set(c["linea"]) == {"ALMA_MORA"}
     assert c.set_index("cliente_id").loc["vi1", "subcanal"] == "Vinotecas"
     assert c.set_index("cliente_id").loc["as1", "canal"] == "Autoservicios"
+
+
+def test_titulares_compras_nc_restan():
+    """Las NC restan: compra de 6 y NC de 6 -> no cuenta; compra de 12 y NC de 6 -> queda 1 caja y cuenta (AS)."""
+    _, art, clientes, cfg = _titulares_datos()
+
+    def it(fid, cli, cant, tipo, fecha):
+        r = av(fid, "T1", cant, 1000, vend="101", fecha=fecha, tipo=tipo)
+        r["clienteId"] = cli
+        return r
+    rows = [it(1, "as1", 6, "F", "2026-09-10"), it(2, "as1", -6, "C", "2026-09-12"),
+            it(3, "as2", 12, "F", "2026-09-10"), it(4, "as2", -6, "C", "2026-09-12")]
+    ventas = T.build_fact_ventas(rows, [fa(r["id"], tipo=r["comprobanteTipo"], fecha=r["fecha"], vend=r["vendedor"]) for r in rows])
+    c = TB.titulares_compras(ventas, art, clientes, cfg, date(2026, 9, 1), date(2026, 9, 20))
+    assert sorted(c["cliente_id"]) == ["as2"]
+
+
+def test_titulares_resumen_cuenta_desde_el_inicio_del_conteo():
+    """El bimestre empieza el 1/9 pero el conteo puede arrancar antes (`desde_conteo`); el avance esperado sigue siendo del bimestre."""
+    _, art, clientes, cfg = _titulares_datos()
+    r_ = av(1, "T1", 6, 1000, vend="101", fecha="2026-08-20", tipo="F")
+    r_["clienteId"] = "as1"
+    ventas = T.build_fact_ventas([r_], [fa(1, tipo="F", fecha="2026-08-20", vend="101")])
+    solo_bim = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 9, 1), date(2026, 10, 31), date(2026, 9, 20))
+    con_conteo = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 9, 1), date(2026, 10, 31), date(2026, 9, 20),
+                                      desde_conteo=date(2026, 8, 1))
+    assert solo_bim["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 0
+    assert con_conteo["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 1
+    assert con_conteo["esperado_pct"] == solo_bim["esperado_pct"]
+
+
+def test_inicio_conteo_titulares_por_bimestre():
+    assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 10, 1)      # noviembre-diciembre 2026 cuenta desde octubre
+    assert TB.inicio_conteo_titulares(date(2027, 1, 1)) == date(2027, 1, 1)        # sin dato: inicio del bimestre
 
 
 def test_titulares_resumen_lineas_canales_y_subcanales():

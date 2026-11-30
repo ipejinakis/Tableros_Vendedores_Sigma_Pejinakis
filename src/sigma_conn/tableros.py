@@ -406,7 +406,7 @@ def club_faro_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     """Compras que cuentan para Club Faro: una fila por (vendedor, línea, cliente, artículo) entre `inicio` y `corte`.
 
     Compra válida = ítem de `ventas_para_objetivos` que no es nota de crédito y tiene unidades > 0 (con 1 unidad alcanza),
-    de un cliente cuyas unidades netas en la línea (las NC restan) son > 0; solo artículos con INCLUIR = S. El cliente tiene que ser del tipo que pide la línea (AS, TRAD = K+T, o AS+TRAD según su rubro).
+    de un cliente cuyas unidades netas en la línea (las NC restan) son > 0; solo artículos con INCLUIR = S. Solo cuentan los clientes de la cartera del vendedor. El cliente tiene que ser del tipo que pide la línea (AS, TRAD = K+T, o AS+TRAD según su rubro).
     `lineas`: catálogo de líneas del bimestre (sin él, el de `negocio.py`)."""
     lineas = N.CLUB_FARO_LINEAS if lineas is None else lineas
     v = T.ventas_para_objetivos(ventas, dim_articulo)
@@ -422,6 +422,12 @@ def club_faro_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     rubro = dim_cliente.drop_duplicates("cliente_id").assign(cliente_id=lambda d: d["cliente_id"].astype("string")) \
         .set_index("cliente_id")["rubro_cod"]
     v["tipo_cliente"] = v["cliente_id"].map(rubro).map(tipo_cliente)
+    # Peñaflor mide por cartera: el cliente cuenta solo para el vendedor al que está asignado en SIGMA (validado con el
+    # avance oficial: al 100 le facturó a dos clientes de otras carteras y el oficial le muestra 0). Sin la columna, no filtra.
+    if "vendedor_predeterminado_id" in dim_cliente.columns:
+        cartera = dim_cliente.drop_duplicates("cliente_id").assign(cliente_id=lambda d: d["cliente_id"].astype("string")) \
+            .set_index("cliente_id")["vendedor_predeterminado_id"].astype("string")
+        v = v[v["cliente_id"].map(cartera).fillna("") == v["vendedor_id"]]
     # AS+TRAD = la línea cuenta clientes AS y K+T (los de tipo OTRO no cuentan en ninguna línea)
     pide = v["linea_cf"].map(lambda k: lineas[k]["tipo_cliente"])
     v = v[(v["tipo_cliente"] == pide) | ((pide == "AS+TRAD") & v["tipo_cliente"].isin(["AS", "TRAD"]))]
@@ -495,13 +501,14 @@ def titulares_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
                       cfg_art: pd.DataFrame, inicio: date, corte: date) -> pd.DataFrame:
     """Clientes que califican en cada línea de 11 Titulares: una fila por (cliente, línea) con canal y subcanal.
 
-    Base: `ventas_para_objetivos` sin NC (no descuentan), unidades > 0, entre `inicio` y `corte`, solo artículos con INCLUIR.
-    Un cliente califica en una línea si, en UN mismo artículo de la línea, compró lo mínimo de su canal: Autoservicios y
-    OP & VTK = 1 caja cerrada/bulto (unidades >= unidades por bulto); Tradicionales = 3 unidades iguales
+    Base: `ventas_para_objetivos` entre `inicio` y `corte`, solo artículos con INCLUIR. Las NC RESTAN: se suman las unidades
+    netas del cliente por artículo (validado contra el oficial de Peñaflor, noviembre 2026).
+    Un cliente califica en una línea si, en UN mismo artículo de la línea, su neto llega al mínimo de su canal: Autoservicios y
+    OP & VTK = 1 caja cerrada/bulto (unidades >= unidades por bulto); Tradicionales = 3 unidades iguales, mismo SKU
     (`TITULARES_UNIDADES_NO_AS`)."""
     v = T.ventas_para_objetivos(ventas, dim_articulo)
     f = pd.to_datetime(v["fecha"])
-    v = v[(f >= pd.Timestamp(inicio)) & (f <= pd.Timestamp(corte)) & ~v["es_nc"].astype(bool) & (v["unidades"] > 0)]
+    v = v[(f >= pd.Timestamp(inicio)) & (f <= pd.Timestamp(corte))]       # con NC: restan
     art = cfg_art[cfg_art["incluir"].astype(bool)][["articulo_id", "linea"]].rename(columns={"linea": "linea_t"}).assign(
         articulo_id=lambda d: d["articulo_id"].astype("string"))   # `linea` ya existe en ventas (línea de SIGMA)
     v = v.assign(articulo_id=v["articulo_id"].astype("string"), cliente_id=v["cliente_id"].astype("string")).merge(
@@ -522,9 +529,16 @@ def titulares_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     return ok.rename(columns={"linea_t": "linea"})[cols].drop_duplicates(["cliente_id", "linea"]).reset_index(drop=True)
 
 
+def inicio_conteo_titulares(inicio_bimestre: date) -> date:
+    """Primer día desde el que cuentan las compras de 11 Titulares para el bimestre que empieza en `inicio_bimestre`
+    (`N.TITULARES_INICIO_CONTEO`; sin dato, el inicio del bimestre)."""
+    d = N.TITULARES_INICIO_CONTEO.get(f"{inicio_bimestre:%Y-%m}")
+    return date.fromisoformat(d) if d else inicio_bimestre
+
+
 def titulares_resumen(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_cliente: pd.DataFrame, cfg_art: pd.DataFrame,
                       inicio: date, fin: date, corte: date, lineas_t: dict | None = None, obj_canal: dict | None = None,
-                      obj_subcanal: dict | None = None, feriados=None) -> dict:
+                      obj_subcanal: dict | None = None, feriados=None, desde_conteo: date | None = None) -> dict:
     """CCC de 11 Titulares del distribuidor: por línea, por canal y por subcanal de OP & VTK, contra sus objetivos.
 
     Devuelve {'lineas', 'canales', 'subcanales'} (DataFrames con logrado, objetivo, avance, esperado_valor, faltan, estado)
@@ -533,7 +547,7 @@ def titulares_resumen(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     obj_canal = N.TITULARES_OBJ_CANAL if obj_canal is None else obj_canal
     obj_subcanal = N.TITULARES_OBJ_SUBCANAL if obj_subcanal is None else obj_subcanal
     propias = tuple(k for k, i in lineas_t.items() if i.get("propia"))
-    c = titulares_compras(ventas, dim_articulo, dim_cliente, cfg_art, inicio, corte)
+    c = titulares_compras(ventas, dim_articulo, dim_cliente, cfg_art, desde_conteo or inicio, corte)   # compras desde `desde_conteo`; avance esperado sobre el bimestre
     esperado = fraccion_esperada(inicio, fin, corte, feriados)
 
     def fila(nombre, logrado, objetivo, **extra):

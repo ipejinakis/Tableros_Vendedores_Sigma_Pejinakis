@@ -74,7 +74,7 @@ anio, m = (int(x) for x in mes.split("-"))
 inicio_m = date(anio, m, 1)
 fin_m = (pd.Timestamp(inicio_m) + pd.offsets.MonthEnd(0)).date()
 try:
-    ventas, tablas, meta = cargar(str(store.root), store.fmt, min(inicio_m, inicio_b), max(fin_m, fin_b))
+    ventas, tablas, meta = cargar(str(store.root), store.fmt, min(inicio_m, inicio_b, TB.inicio_conteo_titulares(inicio_b)), max(fin_m, fin_b))
 except FileNotFoundError as exc:
     st.error(f"Falta una tabla: {exc}")
     st.stop()
@@ -304,17 +304,18 @@ if _tiene_cf:
 if _tiene_11t:
     with _tabs["11 Titulares"]:
         cfg_t, dim_cli_t = tablas["cfg_11_titulares_articulo"], tablas["dim_cliente"]
-        ventas_b = ventas[(pd.to_datetime(ventas["fecha"]) >= pd.Timestamp(inicio_b)) & (pd.to_datetime(ventas["fecha"]) <= pd.Timestamp(fin_b))]
-        rt = TB.titulares_resumen(ventas_b, dim_art, dim_cli_t, cfg_t, inicio_b, fin_b, corte, LINEAS_T, OBJ_CANAL_T, OBJ_SUBCANAL_T, FER)
+        desde_t = TB.inicio_conteo_titulares(inicio_b)      # el conteo oficial arranca antes del bimestre
+        ventas_b = ventas[(pd.to_datetime(ventas["fecha"]) >= pd.Timestamp(desde_t)) & (pd.to_datetime(ventas["fecha"]) <= pd.Timestamp(fin_b))]
+        rt = TB.titulares_resumen(ventas_b, dim_art, dim_cli_t, cfg_t, inicio_b, fin_b, corte, LINEAS_T, OBJ_CANAL_T, OBJ_SUBCANAL_T, FER, desde_t)
         # Tu aporte: clientes tuyos que califican en cada línea (misma regla, solo con tus ventas)
-        mis_cc = TB.titulares_compras(ventas_b[ventas_b["vendedor_id"].astype(str) == VID], dim_art, dim_cli_t, cfg_t, inicio_b, corte)
+        mis_cc = TB.titulares_compras(ventas_b[ventas_b["vendedor_id"].astype(str) == VID], dim_art, dim_cli_t, cfg_t, desde_t, corte)
         aporte = mis_cc.groupby("linea")["cliente_id"].nunique()
         if int((cfg_t["fuente"] == "por defecto (S)").sum()):
             st.warning("Resultados provisorios: todavía no están confirmados los artículos de cada línea.")
         st.write(f"11 Titulares (Peñaflor) del bimestre {inicio_b:%d/%m} – {fin_b:%d/%m/%Y}. **El objetivo es de toda la distribuidora**: "
                  f"entre todos tenemos que llegar a cada número. Avance esperado a hoy: **{rt['esperado_pct'] * 100:.0f}%**.")
         st.caption("Un cliente cuenta en una línea si compró, en un mismo artículo de la línea, 1 caja cerrada (autoservicios y OP & VTK) "
-                   "o 3 unidades iguales (tradicionales).")
+                   "o 3 unidades iguales (tradicionales); las NC restan. Cuenta desde el " f"{desde_t:%d/%m/%Y}.")
         lin = rt["lineas"]
         d = TB.agregar_proyeccion(lin.assign(esperado_pct=rt["esperado_pct"])).assign(avance_pct=lin["avance"].clip(upper=1.5),
                        etiqueta=lin["estado_txt"].astype(str).str[0] + " " + lin["logrado"].astype(str) + " / " + lin["objetivo"].map("{:.0f}".format).astype(str),
