@@ -520,8 +520,12 @@ def test_titulares_resumen_cuenta_desde_el_inicio_del_conteo():
 
 
 def test_inicio_conteo_titulares_por_bimestre():
-    assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 10, 1)      # noviembre-diciembre 2026 cuenta desde octubre
-    assert TB.inicio_conteo_titulares(date(2027, 1, 1)) == date(2027, 1, 1)        # sin dato: inicio del bimestre
+    assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 11, 1)      # sin dato: el conteo es el del bimestre
+    N.TITULARES_INICIO_CONTEO["2026-11"] = "2026-10-01"
+    try:
+        assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 10, 1)  # con dato: arranca antes
+    finally:
+        del N.TITULARES_INICIO_CONTEO["2026-11"]
 
 
 def test_titulares_resumen_lineas_canales_y_subcanales():
