@@ -29,7 +29,7 @@ MODULOS = ("mis_ventas", "club_faro", "titulares", "cobertura")
 CATEGORIAS_COB = ("BPC", "FOOD", "HC")
 SIN_CATEGORIA = "NINGUNA"      # el artículo no cuenta para ninguna categoría de cobertura
 TIPOS_MV = ("COBERTURA", "VOLUMEN")
-TIPOS_CLIENTE = ("AS", "TRAD")
+TIPOS_CLIENTE = ("AS", "TRAD", "AS+TRAD")   # AS+TRAD = ambos tipos (p. ej. Elementos Blancos Salta, "AS+K+T")
 MODOS_CF = ("clientes", "cliente_sku")
 _CLAVE_RE = re.compile(r"^[A-Z0-9_]{1,40}$")
 
@@ -88,7 +88,7 @@ def validar(modulo: str, d: dict, vendedores_ok: set[str]) -> dict:
         else:
             tc, modo = str(info.get("tipo_cliente", "")).upper(), str(info.get("modo", ""))
             if tc not in TIPOS_CLIENTE:
-                raise ConfigError(f"{nombre}: el tipo de cliente debe ser AS o TRAD.")
+                raise ConfigError(f"{nombre}: el tipo de cliente debe ser AS, TRAD o AS+TRAD.")
             if modo not in MODOS_CF:
                 raise ConfigError(f"{nombre}: el modo debe ser 'clientes' o 'cliente_sku'.")
             out_cat[k] = {"nombre": nombre, "tipo_cliente": tc, "modo": modo}

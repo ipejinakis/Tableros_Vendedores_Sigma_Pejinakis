@@ -92,7 +92,11 @@ CAMPANA_NOMBRE = {
 # ----------------------------------------------------------------------------- Club Faro (Peñaflor), sep–oct 2026
 # Objetivos de COBERTURA: clientes que compran (aunque sea 1 unidad) artículos de cada línea. Los de autoservicio (AS) y
 # los de kioscos + tradicional (K+T / TRAD / almacén) se distinguen por el rubro del cliente en SIGMA (confirmado por Juan).
-RUBROS_AS = ("01", "98", "70")   # 01 Autoservicio, 98 AAS Gold, 70 Cadena SAR; el resto de los rubros es TRAD
+RUBROS_AS = ("01", "98", "70")   # 01 Autoservicio, 98 AAS Gold, 70 Cadena SAR
+# Club Faro (Peñaflor): "K+T" = kioscos + tradicional = estos rubros. Validado contra el avance oficial de Smirnoff Ice
+# (corte 21/11, NC restando): con solo estos rubros la diferencia baja de 40 a 11; vinotecas (65), tiendas de bebidas (75),
+# mayoristas propios (61), eventos (57), CFH (68), etc. NO cuentan como K+T.
+RUBROS_KT = ("02", "03", "12", "81")   # 02 Kiosco común, 03 Almacenes, 12 Maxikioscos, 81 Maxi almacén
 
 CLUB_FARO_LINEAS = {
     "SMIRNOFF": {"nombre": "K+T · Familia Smirnoff", "tipo_cliente": "TRAD", "modo": "clientes"},

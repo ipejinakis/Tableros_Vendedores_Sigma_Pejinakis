@@ -237,14 +237,15 @@ def fraccion_esperada(inicio: date, fin: date, corte: date, feriados=None) -> fl
 
 def clientes_con_compra(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, inicio: date, corte: date,
                         excepciones: dict | None = None) -> pd.DataFrame:
-    """Una fila por (vendedor, categoría, cliente) con al menos una compra válida de la categoría entre `inicio` y `corte`.
+    """Una fila por (vendedor, categoría, cliente) con unidades NETAS > 0 de la categoría entre `inicio` y `corte`.
 
-    Compra válida = ítem de `ventas_para_objetivos` (sin anuladas, sin Morillo, sin VARIOS de Unilever) que no es nota de
-    crédito y tiene unidades > 0. La categoría sale de `categoria_cobertura` (los combos van a la de su asignación);
-    los combos sin asignar no cuentan. Las NC no descuentan clientes (convención)."""
+    Criterio del reporte oficial de Unilever: las notas de crédito restan unidades; si la NC deja al cliente en 0 o menos
+    en esa categoría, ya no cuenta (si devolvió solo una parte, sigue contando). Además hace falta al menos una compra
+    (no NC) con unidades > 0. Se parte de `ventas_para_objetivos` (sin anuladas, sin Morillo, sin VARIOS de Unilever).
+    La categoría sale de `categoria_cobertura` (los combos van a la de su asignación); los combos sin asignar no cuentan."""
     v = T.ventas_para_objetivos(ventas, dim_articulo)
     f = pd.to_datetime(v["fecha"])
-    v = v[(f >= pd.Timestamp(inicio)) & (f <= pd.Timestamp(corte)) & ~v["es_nc"].astype(bool) & (v["unidades"] > 0)]
+    v = v[(f >= pd.Timestamp(inicio)) & (f <= pd.Timestamp(corte))]
     cat = dim_articulo.drop_duplicates("articulo_id").assign(articulo_id=lambda d: d["articulo_id"].astype("string")) \
         .set_index("articulo_id")["categoria_cobertura"]
     if excepciones:       # artículos que los supervisores reasignaron a otra categoría (o a ninguna) en este bimestre
@@ -253,7 +254,10 @@ def clientes_con_compra(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, inicio
             cat.loc[str(a)] = None if c == "NINGUNA" else c
     v = v.assign(categoria=v["articulo_id"].astype("string").map(cat), vendedor_id=v["vendedor_id"].astype("string"))
     v = v[v["categoria"].isin(N.CATEGORIAS_COBERTURA)]
-    return v[["vendedor_id", "categoria", "cliente_id"]].drop_duplicates().reset_index(drop=True)
+    v = v.assign(_compra=~v["es_nc"].astype(bool) & (v["unidades"] > 0))
+    g = v.groupby(["vendedor_id", "categoria", "cliente_id"], as_index=False).agg(
+        neto=("unidades", "sum"), compro=("_compra", "any"))
+    return g[g["compro"] & (g["neto"] > 0)][["vendedor_id", "categoria", "cliente_id"]].reset_index(drop=True)
 
 
 def cobertura_vendedores(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_vendedor: pd.DataFrame,
@@ -391,22 +395,23 @@ def ventas_sin_escala(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_vend
 
 # ----------------------------------------------------------------------------- Club Faro (Peñaflor)
 def tipo_cliente(rubro_cod) -> str:
-    """AS (autoservicio) o TRAD (kioscos, maxikioscos, almacenes, etc.) según el rubro del cliente en SIGMA."""
-    return "AS" if str(rubro_cod).strip() in N.RUBROS_AS else "TRAD"
+    """AS (autoservicio), TRAD (K+T: kioscos, maxikioscos, almacenes, maxi almacenes) u OTRO (vinotecas, tiendas de
+    bebidas, mayoristas, sin rubro...) según el rubro del cliente en SIGMA. OTRO no cuenta en ninguna línea de Club Faro."""
+    r = str(rubro_cod).strip()
+    return "AS" if r in N.RUBROS_AS else "TRAD" if r in N.RUBROS_KT else "OTRO"
 
 
 def club_faro_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_cliente: pd.DataFrame,
                       cfg_art: pd.DataFrame, inicio: date, corte: date, lineas: dict | None = None) -> pd.DataFrame:
     """Compras que cuentan para Club Faro: una fila por (vendedor, línea, cliente, artículo) entre `inicio` y `corte`.
 
-    Compra válida = ítem de `ventas_para_objetivos` que no es nota de crédito y tiene unidades > 0 (con 1 unidad alcanza);
-    solo artículos con INCLUIR = S. El cliente tiene que ser del tipo que pide la línea (AS o TRAD según su rubro).
-    Las NC no descuentan clientes (misma convención que la cobertura de Unilever).
+    Compra válida = ítem de `ventas_para_objetivos` que no es nota de crédito y tiene unidades > 0 (con 1 unidad alcanza),
+    de un cliente cuyas unidades netas en la línea (las NC restan) son > 0; solo artículos con INCLUIR = S. El cliente tiene que ser del tipo que pide la línea (AS, TRAD = K+T, o AS+TRAD según su rubro).
     `lineas`: catálogo de líneas del bimestre (sin él, el de `negocio.py`)."""
     lineas = N.CLUB_FARO_LINEAS if lineas is None else lineas
     v = T.ventas_para_objetivos(ventas, dim_articulo)
     f = pd.to_datetime(v["fecha"])
-    v = v[(f >= pd.Timestamp(inicio)) & (f <= pd.Timestamp(corte)) & ~v["es_nc"].astype(bool) & (v["unidades"] > 0)]
+    v = v[(f >= pd.Timestamp(inicio)) & (f <= pd.Timestamp(corte))]
     art = cfg_art[cfg_art["incluir"].astype(bool)][["articulo_id", "linea"]].rename(columns={"linea": "linea_cf"}).assign(
         articulo_id=lambda d: d["articulo_id"].astype("string"))   # `linea` ya existe en ventas (línea de SIGMA)
     v = v.assign(articulo_id=v["articulo_id"].astype("string"), vendedor_id=v["vendedor_id"].astype("string"),
@@ -417,7 +422,14 @@ def club_faro_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     rubro = dim_cliente.drop_duplicates("cliente_id").assign(cliente_id=lambda d: d["cliente_id"].astype("string")) \
         .set_index("cliente_id")["rubro_cod"]
     v["tipo_cliente"] = v["cliente_id"].map(rubro).map(tipo_cliente)
-    v = v[v["tipo_cliente"] == v["linea_cf"].map(lambda k: lineas[k]["tipo_cliente"])]
+    # AS+TRAD = la línea cuenta clientes AS y K+T (los de tipo OTRO no cuentan en ninguna línea)
+    pide = v["linea_cf"].map(lambda k: lineas[k]["tipo_cliente"])
+    v = v[(v["tipo_cliente"] == pide) | ((pide == "AS+TRAD") & v["tipo_cliente"].isin(["AS", "TRAD"]))]
+    # NC restan (criterio del avance oficial de Peñaflor): el cliente cuenta en la línea si sus unidades NETAS son > 0
+    # (sumando los artículos de la línea). Después, los pares (cliente, artículo) son los de compras reales (no NC, > 0).
+    v = v.assign(_compra=~v["es_nc"].astype(bool) & (v["unidades"] > 0))
+    neto = v.groupby(["vendedor_id", "linea_cf", "cliente_id"])["unidades"].transform("sum")
+    v = v[v["_compra"] & (neto > 0)]
     return v[["vendedor_id", "linea_cf", "cliente_id", "articulo_id"]].rename(columns={"linea_cf": "linea"}) \
         .drop_duplicates().reset_index(drop=True)
 

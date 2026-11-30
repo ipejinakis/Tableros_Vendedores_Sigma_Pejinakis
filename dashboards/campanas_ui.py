@@ -106,7 +106,7 @@ def panel_campanas(modulo: str, base_obj, base_art, sesion: dict, nombres_vend: 
         cols = ["Clave", "Nombre", "Tipo de cliente", "Modo"]
         cfg_cols = {"Nombre": st.column_config.TextColumn(required=True),
                     "Tipo de cliente": st.column_config.SelectboxColumn(options=list(CS.TIPOS_CLIENTE), required=True,
-                                                                         help="AS = autoservicios; TRAD = kioscos, almacenes, etc."),
+                                                                         help="AS = autoservicios; TRAD = kioscos, almacenes, etc.; AS+TRAD = ambos."),
                     "Modo": st.column_config.SelectboxColumn(options=list(CS.MODOS_CF), required=True,
                                                              help="clientes = clientes distintos con compra; cliente_sku = cada par cliente × SKU suma 1.")}
     df_cat = pd.DataFrame(filas, columns=cols)

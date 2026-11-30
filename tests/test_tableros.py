@@ -243,6 +243,19 @@ def test_clientes_con_compra_reglas():
     assert c101[c101.categoria == "HC"].empty
 
 
+def test_clientes_con_compra_nc_restan_unidades():
+    def it(fid, cli, cant, tipo="F", fecha="2026-09-10"):
+        r = av(fid, "B1", cant, 1000, vend="101", fecha=fecha, tipo=tipo)
+        r["clienteId"] = cli
+        return r
+    rows = [it(1, "d1", 10), it(2, "d1", -10, "C"),      # compró 10 y devolvió 10: neto 0, no cuenta
+            it(3, "d2", 10), it(4, "d2", -3, "C"),       # devolvió una parte: neto 7, sigue contando
+            it(5, "d3", 10), it(6, "d3", -3, "C", fecha="2026-09-25")]   # la NC es posterior al corte: se ignora
+    facs = [fa(r["id"], tipo=r["comprobanteTipo"], fecha=r["fecha"], vend=r["vendedor"]) for r in rows]
+    cc = TB.clientes_con_compra(T.build_fact_ventas(rows, facs), ART_COB, date(2026, 9, 1), date(2026, 9, 20))
+    assert sorted(cc.loc[cc.categoria == "BPC", "cliente_id"]) == ["d2", "d3"]
+
+
 def test_clientes_con_compra_con_excepciones_de_categoria():
     cc = TB.clientes_con_compra(_ventas_cob(), ART_COB, date(2026, 9, 1), date(2026, 9, 20),
                                 {"SIN": "FOOD", "B1": "NINGUNA"})
@@ -342,8 +355,10 @@ def _obj_club_faro():
 
 
 def test_tipo_cliente_por_rubro():
-    assert [TB.tipo_cliente(r) for r in ("01", "98", "70", "02", "03", "12", "81", None)] == \
+    assert [TB.tipo_cliente(r) for r in ("01", "98", "70", "02", "03", "12", "81", " 03 ")] == \
         ["AS", "AS", "AS", "TRAD", "TRAD", "TRAD", "TRAD", "TRAD"]
+    # vinoteca, tienda de bebidas, mayorista propio, eventos, CFH y sin rubro no son K+T ni AS
+    assert [TB.tipo_cliente(r) for r in ("65", "75", "61", "57", "68", None)] == ["OTRO"] * 6
 
 
 def test_club_faro_compras_reglas():
@@ -353,6 +368,44 @@ def test_club_faro_compras_reglas():
     assert sorted(c101.loc[c101.linea == "SMIRNOFF", "cliente_id"].unique()) == ["k1", "k2"]
     assert len(c101[c101.linea == "BLANCOS_DULCES"]) == 3                      # (a1,BD1) (a1,BD2) (a2,BD1)
     assert sorted(c101.loc[c101.linea == "FRIZZE", "cliente_id"].unique()) == ["a3"]
+
+
+def test_club_faro_tipo_ambos_cuenta_as_y_trad():
+    ventas, art, clientes, cfg = _club_faro_datos()
+    ini, fin = date(2026, 9, 1), date(2026, 9, 20)
+    base = TB.club_faro_compras(ventas, art, clientes, cfg, ini, fin)
+    ambos = {k: dict(v) for k, v in N.CLUB_FARO_LINEAS.items()}
+    ambos["FRIZZE"]["tipo_cliente"] = "AS+TRAD"
+    c = TB.club_faro_compras(ventas, art, clientes, cfg, ini, fin, ambos)
+    antes = set(base.loc[base.linea == "FRIZZE", "cliente_id"])
+    despues = set(c.loc[c.linea == "FRIZZE", "cliente_id"])
+    assert antes <= despues and "a3" in despues                       # nunca pierde clientes
+    assert base[base.linea != "FRIZZE"].equals(c[c.linea != "FRIZZE"])   # las otras líneas no cambian
+
+
+def test_club_faro_clientes_de_otro_rubro_no_cuentan_como_kt():
+    ventas, art, clientes, cfg = _club_faro_datos()
+    clientes = clientes.assign(rubro_cod=clientes["rubro_cod"].where(clientes["cliente_id"] != "k2", "65"))   # k2 pasa a vinoteca
+    ini, fin = date(2026, 9, 1), date(2026, 9, 20)
+    c = TB.club_faro_compras(ventas, art, clientes, cfg, ini, fin)
+    assert sorted(c.loc[(c.vendedor_id == "101") & (c.linea == "SMIRNOFF"), "cliente_id"].unique()) == ["k1"]
+    ambos = {k: dict(v) for k, v in N.CLUB_FARO_LINEAS.items()}
+    ambos["SMIRNOFF"]["tipo_cliente"] = "AS+TRAD"
+    c2 = TB.club_faro_compras(ventas, art, clientes, cfg, ini, fin, ambos)
+    assert "k2" not in set(c2.loc[c2.linea == "SMIRNOFF", "cliente_id"])             # OTRO tampoco entra en AS+TRAD
+
+
+def test_club_faro_nc_restan_clientes():
+    def it(fid, cli, art_, cant, tipo="F", fecha="2026-09-10"):
+        r = av(fid, art_, cant, 1000, vend="101", fecha=fecha, tipo=tipo)
+        r["clienteId"] = cli
+        return r
+    _, art, clientes, cfg = _club_faro_datos()
+    rows = [it(1, "k1", "S1", 6), it(2, "k1", "S1", -6, "C"),            # compró y devolvió todo: no cuenta
+            it(3, "k2", "S1", 6), it(4, "k2", "S1", -2, "C")]            # devolvió una parte: sigue contando
+    facs = [fa(r["id"], tipo=r["comprobanteTipo"], fecha=r["fecha"], vend=r["vendedor"]) for r in rows]
+    c = TB.club_faro_compras(T.build_fact_ventas(rows, facs), art, clientes, cfg, date(2026, 9, 1), date(2026, 9, 20))
+    assert sorted(c.loc[c.linea == "SMIRNOFF", "cliente_id"].unique()) == ["k2"]
 
 
 def test_club_faro_articulos_equivalentes_cuentan_una_vez(monkeypatch):

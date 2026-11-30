@@ -106,6 +106,16 @@ def test_validaciones(st):
         st.guardar("x", "club_faro", "2026-09", d, hoy=HOY)
 
 
+def test_club_faro_acepta_tipo_ambos(st):
+    d = _cf_def()
+    d["catalogo"]["SMIRNOFF"]["tipo_cliente"] = "AS+TRAD"
+    st.guardar("x", "club_faro", "2026-09", d, hoy=HOY)
+    assert st.vigente("club_faro", "2026-09", None)[0]["catalogo"]["SMIRNOFF"]["tipo_cliente"] == "AS+TRAD"
+    d["catalogo"]["SMIRNOFF"]["tipo_cliente"] = "XX"
+    with pytest.raises(CO.ConfigError, match="tipo de cliente"):
+        st.guardar("x", "club_faro", "2026-09", d, hoy=HOY)
+
+
 def test_campana_nueva_en_el_bimestre_siguiente_y_descartar(st):
     st.guardar("x", "club_faro", "2026-11", {"catalogo": {"NUEVA": {"nombre": "AS · Nueva", "tipo_cliente": "AS", "modo": "cliente_sku"}},
                                              "articulos": {"NUEVA": ["5", "6"]},
