@@ -412,6 +412,25 @@ with tab_cob:
             st.dataframe(wide, hide_index=True)
             st.download_button("Descargar cobertura (CSV)", tc.to_csv(index=False).encode("utf-8"),
                                file_name=f"cobertura_{ini_b:%Y%m}_{corte_b:%Y%m%d}.csv", mime="text/csv")
+        # vendedores que compran pero no tienen objetivo de cobertura cargado: antes desaparecían de la pestaña.
+        # Se parte de las ventas (no de la tabla de escalas) y se respeta el filtro de supervisor.
+        _ids_obj = set(tc_total["vendedor_id"].astype(str))
+        _cc = TB.clientes_con_compra(ventas_b, dim_art, ini_b, corte_b, EXC_COB)
+        _cc = _cc[~_cc["vendedor_id"].astype(str).isin(_ids_obj)]
+        _nom = (dim_vend.drop_duplicates("vendedor_id").assign(_id=lambda d: d["vendedor_id"].astype(str))
+                .set_index("_id")["nombre"].to_dict()) if len(dim_vend) else {}
+        _sup_ok = set(sup_sel)          # solo vendedores de los supervisores elegidos (un supervisor no ve equipos ajenos)
+        _filas = []
+        for _vid, _g in _cc.groupby(_cc["vendedor_id"].astype(str)):
+            _sup = N.SUPERVISORES.get(N.SUPERVISOR_VENDEDOR.get(_vid), "")
+            if _sup not in _sup_ok:
+                continue
+            _filas.append({"Vendedor": str(_nom.get(_vid, _vid)).title(), "ID": _vid, "Supervisor": _sup or "—",
+                           **{c: int(_g.loc[_g["categoria"] == c, "cliente_id"].nunique()) for c in N.CATEGORIAS_COBERTURA}})
+        if _filas:
+            st.warning("Estos vendedores tienen compras pero no tienen objetivo de cobertura cargado en este bimestre, por eso no están "
+                       "en el gráfico. Abajo se ven sus clientes con compra por categoría (sin avance ni semáforo).")
+            st.dataframe(pd.DataFrame(_filas), hide_index=True)
         sin_asig = dim_art.loc[dim_art["categoria_cobertura"] == "COMBO_SIN_ASIGNAR", "articulo_id"].astype(str).tolist() \
             if "categoria_cobertura" in dim_art.columns else []
         sin_asig = [a for a in sin_asig if a not in EXC_COB]      # los que ya se asignaron en la pestaña Objetivos no se avisan
