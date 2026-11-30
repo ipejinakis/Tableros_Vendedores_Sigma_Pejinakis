@@ -5,7 +5,7 @@ privado a cada persona; en el primer ingreso el tablero obliga a cambiarlas. El 
 `data/auth/usuarios.json` (fuera de git; otra ruta con SIGMA_AUTH_FILE).
 
 Uso (desde la raíz del repo, venv activo):
-    python scripts/admin/usuarios.py iniciales                 # los 14 vendedores con escala + los 2 supervisores
+    python scripts/admin/usuarios.py iniciales                 # los 14 vendedores con escala + el supervisor
     python scripts/admin/usuarios.py agregar --usuario jperez --rol gerente --nombre "Juan Pérez"
     python scripts/admin/usuarios.py resetear 101              # clave temporal nueva (olvidó la suya)
     python scripts/admin/usuarios.py desactivar 126            # (o: activar)
@@ -21,7 +21,7 @@ from sigma_conn import auth as A  # noqa: E402
 from sigma_conn import negocio as N  # noqa: E402
 
 # Supervisores de los tableros (nombre corto de usuario → nombre); el código de supervisor sale de N.SUPERVISORES
-SUPERVISORES_INICIALES = {"mamaya": N.SUPERVISORES["5"].title(), "nbuldurini": N.SUPERVISORES["3"].title()}
+SUPERVISORES_INICIALES = {"mamaya": N.SUPERVISORES["5"].title()}
 
 
 def nombres_vendedores() -> dict[str, str]:

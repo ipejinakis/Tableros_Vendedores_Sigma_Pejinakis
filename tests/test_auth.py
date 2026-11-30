@@ -230,8 +230,8 @@ def test_vendedores_gestionables_segun_rol():
     from sigma_conn import negocio as N
     assert A.vendedores_gestionables(_actor(A.ROL_GERENTE)) == sorted(N.VENDEDOR_PERFIL)
     amaya = A.vendedores_gestionables(_actor(A.ROL_SUPERVISOR, "mamaya"))
-    assert amaya == ["100", "101", "103", "105", "107", "115", "120"]
-    assert A.vendedores_gestionables(_actor(A.ROL_SUPERVISOR, "nbuldurini")) == ["102", "110", "111", "114", "117", "119"]
+    assert amaya == ["100", "101", "102", "103", "105", "107", "110", "111", "114", "115", "117", "119", "120"]   # incluye el equipo de Natalia (renunció)
+    assert A.vendedores_gestionables(_actor(A.ROL_SUPERVISOR, "nbuldurini")) == []                          # su cuenta ya no gestiona a nadie
     assert A.vendedores_gestionables(_actor(A.ROL_SUPERVISOR, "otro")) == []                     # supervisor sin equipo asignado
     assert A.vendedores_gestionables(_actor(A.ROL_SUPERVISOR, "costa", supervisor_id="7")) == ["122"]
     assert A.vendedores_gestionables(_actor(A.ROL_VENDEDOR, "101")) == [] and A.vendedores_gestionables(None) == []
@@ -239,19 +239,19 @@ def test_vendedores_gestionables_segun_rol():
 
 def test_supervisor_gestiona_solo_su_equipo(tmp_path):
     s = _store(tmp_path)
-    s.crear("102", A.ROL_VENDEDOR, "Vendedor 102", vendedor_id="102")      # equipo de Buldurini
+    s.crear("122", A.ROL_VENDEDOR, "Vendedor 102", vendedor_id="122")      # equipo de Costa SLA
     amaya = _actor(A.ROL_SUPERVISOR, "mamaya")
     with pytest.raises(A.AuthError):
-        s.resetear_vendedor(amaya, "102")
+        s.resetear_vendedor(amaya, "122")
     with pytest.raises(A.AuthError):
-        s.baja_vendedor(amaya, "102")
+        s.baja_vendedor(amaya, "122")
     with pytest.raises(A.AuthError):
-        s.alta_vendedor(amaya, "102", "Nuevo")
-    assert s.autenticar("102", "mal") is None and s._leer()["102"]["activo"] is True      # nada cambió
+        s.alta_vendedor(amaya, "122", "Nuevo")
+    assert s.autenticar("122", "mal") is None and s._leer()["122"]["activo"] is True      # nada cambió
     assert [f["vendedor_id"] for f in s.estado_vendedores(amaya)] == A.vendedores_gestionables(amaya)
     for no_puede in (_actor(A.ROL_VENDEDOR, "101"), None):
         with pytest.raises(A.AuthError):
-            s.resetear_vendedor(no_puede, "102")
+            s.resetear_vendedor(no_puede, "122")
 
 
 def test_alta_baja_reactivacion_y_reseteo_de_vendedor(tmp_path):

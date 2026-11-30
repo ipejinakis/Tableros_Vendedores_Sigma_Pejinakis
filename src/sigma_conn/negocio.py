@@ -47,16 +47,16 @@ def marca_de_proveedor(proveedor) -> str | None:
 
 # ----------------------------------------------------------------------------- supervisores
 # El supervisor de los tableros sale de acá; coincide con SIGMA (Fili/122 va con COSTA SLA, decisión de Juan 2026-10-07).
-SUPERVISORES: dict[str, str] = {"5": "AMAYA MAURO", "3": "BULDURINI NATALIA", "7": "COSTA SLA"}
+# Natalia Buldurini (supervisor 3) renunció (2026-11): Mauro Amaya quedó a cargo de todo su equipo, ya no se distingue entre ambos.
+SUPERVISORES: dict[str, str] = {"5": "AMAYA MAURO", "7": "COSTA SLA"}
 SUPERVISOR_VENDEDOR: dict[str, str] = {
-    **{v: "5" for v in ("100", "101", "103", "105", "107", "115", "120")},
+    **{v: "5" for v in ("100", "101", "102", "103", "105", "107", "110", "111", "114", "115", "117", "119", "120")},
     "122": "7",
-    **{v: "3" for v in ("102", "110", "111", "114", "117", "119")},
 }
 
 # Usuario del tablero de cada supervisor -> código de supervisor de SIGMA: define qué cuentas de vendedores puede gestionar
 # (solo las de su equipo, `SUPERVISOR_VENDEDOR`; Juan, 2026-10-09). Un supervisor sin entrada acá (ni `supervisor_id` en su usuario) no gestiona ninguna.
-SUPERVISOR_DE_USUARIO: dict[str, str] = {"mamaya": "5", "nbuldurini": "3"}
+SUPERVISOR_DE_USUARIO: dict[str, str] = {"mamaya": "5"}
 
 # Supervisores que solo ve el rol gerente (Juan, 2026-10-09): para los supervisores no aparecen en el filtro ni en ninguna pestaña.
 SUPERVISORES_SOLO_GERENCIA: tuple[str, ...] = ("COSTA SLA",)
