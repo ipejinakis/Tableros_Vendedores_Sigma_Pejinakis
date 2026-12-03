@@ -131,7 +131,7 @@ def panel_campanas(modulo: str, base_obj, base_art, sesion: dict, nombres_vend: 
                     tipos = [t for t, on in (("COBERTURA", r["Cobertura"]), ("VOLUMEN", r["Volumen"])) if bool(on)]
                     nuevo_cat[k] = {"nombre": nombre, "tipos": tipos}
                 elif modulo == "titulares":
-                    nuevo_cat[k] = {"nombre": nombre, "objetivo": r["Objetivo"] if pd.notna(r["Objetivo"]) else 0, "propia": bool(r["Propia"])}
+                    nuevo_cat[k] = {"nombre": nombre, "objetivo": r["Objetivo"] if pd.notna(r["Objetivo"]) else 0, "propia": bool(r["Propia"]) if pd.notna(r["Propia"]) else False}   # una celda vacía (NaN) NO es True
                 else:
                     nuevo_cat[k] = {"nombre": nombre, "tipo_cliente": r["Tipo de cliente"], "modo": r["Modo"]}
             nuevo = {**d, "catalogo": nuevo_cat,

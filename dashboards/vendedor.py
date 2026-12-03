@@ -312,7 +312,7 @@ if _tiene_11t:
         aporte = mis_cc.groupby("linea")["cliente_id"].nunique()
         if int((cfg_t["fuente"] == "por defecto (S)").sum()):
             st.warning("Resultados provisorios: todavía no están confirmados los artículos de cada línea.")
-        st.write(f"11 Titulares (Peñaflor) del bimestre {inicio_b:%d/%m} – {fin_b:%d/%m/%Y}. **El objetivo es de toda la distribuidora**: "
+        st.write(f"11 Titulares (Peñaflor), período {desde_t:%d/%m} – {fin_b:%d/%m/%Y}. **El objetivo es de toda la distribuidora**: "
                  f"entre todos tenemos que llegar a cada número. Avance esperado a hoy: **{rt['esperado_pct'] * 100:.0f}%**.")
         st.caption("Un cliente cuenta en una línea si compró, en un mismo artículo de la línea, 1 caja cerrada (autoservicios y OP & VTK) "
                    "o 3 unidades iguales (tradicionales); las NC restan. Cuenta desde el " f"{desde_t:%d/%m/%Y}.")

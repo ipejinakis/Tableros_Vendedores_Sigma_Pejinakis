@@ -634,7 +634,7 @@ with tab_11t:
         ventas_t, _ = cargar_cobertura(str(store.root), store.fmt, desde_t, fin_t)
         rt = TB.titulares_resumen(ventas_t, dim_art, dim_cli_t, cfg_t, ini_t, fin_t, corte_b, lineas_t, obj_canal_t, obj_subcanal_t, FER, desde_t)
         st.subheader("11 Titulares (Peñaflor): clientes con compra del distribuidor")
-        st.caption(f"Período {ini_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} · corte {corte_b:%d/%m/%Y} · avance esperado a hoy: "
+        st.caption(f"Período {desde_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} · corte {corte_b:%d/%m/%Y} · avance esperado a hoy: "
                    f"{rt['esperado_pct'] * 100:.0f}% (por días de venta). Los objetivos son del distribuidor entero, no por vendedor. "
                    "Un cliente cuenta en una línea si compró, en un mismo artículo de la línea, 1 caja cerrada o bulto (autoservicios y "
                    "OP & VTK) o 3 unidades iguales (tradicionales); las NC restan. Las compras se cuentan desde el "

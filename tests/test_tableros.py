@@ -516,16 +516,14 @@ def test_titulares_resumen_cuenta_desde_el_inicio_del_conteo():
                                       desde_conteo=date(2026, 8, 1))
     assert solo_bim["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 0
     assert con_conteo["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 1
-    assert con_conteo["esperado_pct"] == solo_bim["esperado_pct"]
+    # el avance esperado se mide sobre el período del programa (desde el inicio del conteo)
+    assert con_conteo["esperado_pct"] == TB.fraccion_esperada(date(2026, 8, 1), date(2026, 10, 31), date(2026, 9, 20))
+    assert solo_bim["esperado_pct"] == TB.fraccion_esperada(date(2026, 9, 1), date(2026, 10, 31), date(2026, 9, 20))
 
 
 def test_inicio_conteo_titulares_por_bimestre():
-    assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 11, 1)      # sin dato: el conteo es el del bimestre
-    N.TITULARES_INICIO_CONTEO["2026-11"] = "2026-10-01"
-    try:
-        assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 10, 1)  # con dato: arranca antes
-    finally:
-        del N.TITULARES_INICIO_CONTEO["2026-11"]
+    assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 10, 1)      # nov-dic 2026: el programa (trimestre) cuenta desde octubre
+    assert TB.inicio_conteo_titulares(date(2027, 1, 1)) == date(2027, 1, 1)        # sin dato: el conteo es el del bimestre
 
 
 def test_titulares_resumen_lineas_canales_y_subcanales():

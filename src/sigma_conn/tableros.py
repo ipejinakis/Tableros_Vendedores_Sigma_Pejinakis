@@ -548,7 +548,7 @@ def titulares_resumen(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     obj_subcanal = N.TITULARES_OBJ_SUBCANAL if obj_subcanal is None else obj_subcanal
     propias = tuple(k for k, i in lineas_t.items() if i.get("propia"))
     c = titulares_compras(ventas, dim_articulo, dim_cliente, cfg_art, desde_conteo or inicio, corte)   # compras desde `desde_conteo`; avance esperado sobre el bimestre
-    esperado = fraccion_esperada(inicio, fin, corte, feriados)
+    esperado = fraccion_esperada(desde_conteo or inicio, fin, corte, feriados)   # el programa corre desde `desde_conteo` (trimestre)
 
     def fila(nombre, logrado, objetivo, **extra):
         av = logrado / objetivo if objetivo else 0.0
