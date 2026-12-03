@@ -154,11 +154,11 @@ fin = (pd.Timestamp(inicio) + pd.offsets.MonthEnd(0)).date()
 ultimo = TB.ultimo_dia_con_ventas(ventas)
 corte = sb.date_input("Corte del mes (día inclusive)", value=min(ultimo or inicio, fin), min_value=inicio, max_value=fin)
 
-# Los objetivos de Cobertura, Mis Ventas, Club Faro y 11 Titulares son BIMESTRALES: tienen su propio período y su propio corte.
+# Los objetivos de Cobertura, Mis Ventas y Club Faro son BIMESTRALES: tienen su propio período y su propio corte. 11 Titulares es TRIMESTRAL (pestaña propia).
 MESES_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 bimestres = sorted({TB.bimestre_de(x)[0] for x in meses}, reverse=True)
 sb.divider()
-bim_sel = sb.selectbox("Bimestre (Cobertura, Mis Ventas, Club Faro y 11 Titulares)", bimestres,
+bim_sel = sb.selectbox("Bimestre (Cobertura, Mis Ventas y Club Faro)", bimestres,
                        format_func=lambda d: f"{MESES_ES[d.month - 1]}–{MESES_ES[d.month]} {d.year}")
 ini_bim, fin_bim = TB.bimestre_de(f"{bim_sel:%Y-%m}")
 try:
@@ -619,7 +619,12 @@ with tab_cf:
 
 # ----------------------------------------------------------------------------- pestaña 11 Titulares
 with tab_11t:
-    ini_t, fin_t = ini_bim, fin_bim
+    # 11 Titulares es TRIMESTRAL (oct–dic, …): tiene su propio período y su propio corte (no el del bimestre de la barra lateral)
+    trimestres = sorted({TB.trimestre_de(x)[0] for x in meses}, reverse=True)
+    tsel_col, tcorte_col = st.columns(2)
+    trim_sel = tsel_col.selectbox("Trimestre", trimestres, key="trim_11t",
+                                  format_func=lambda d: f"{MESES_ES[d.month - 1]}–{MESES_ES[d.month + 1]} {d.year}")
+    ini_t, fin_t = TB.trimestre_de(trim_sel)
     cfg_t, dim_cli_t, faltan_t = cargar_titulares(str(store.root), store.fmt)
     lineas_t = N.TITULARES_LINEAS
     if not faltan_t:       # líneas, artículos y objetivos del bimestre (editados en la pestaña Objetivos o los del Excel)
@@ -627,29 +632,31 @@ with tab_11t:
     if faltan_t:
         st.info("Faltan tablas: " + ", ".join(faltan_t) + ". Correr scripts/etl/cargar_11_titulares.py (y el ETL completo para dim_cliente).")
     elif not lineas_t:
-        st.info(f"El bimestre {ini_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} todavía no tiene líneas de 11 Titulares cargadas. "
+        st.info(f"El trimestre {ini_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} todavía no tiene líneas de 11 Titulares cargadas. "
                 "Se arman en la pestaña Objetivos → 11 Titulares.")
     else:
-        desde_t = TB.inicio_conteo_titulares(ini_t)
-        ventas_t, _ = cargar_cobertura(str(store.root), store.fmt, desde_t, fin_t)
-        rt = TB.titulares_resumen(ventas_t, dim_art, dim_cli_t, cfg_t, ini_t, fin_t, corte_b, lineas_t, obj_canal_t, obj_subcanal_t, FER, desde_t)
+        ventas_t, _ = cargar_cobertura(str(store.root), store.fmt, ini_t, fin_t)
+        ultimo_t = TB.ultimo_dia_con_ventas(ventas_t)
+        corte_t = tcorte_col.date_input("Corte del trimestre (día inclusive)", value=min(ultimo_t or ini_t, fin_t),
+                                        min_value=ini_t, max_value=fin_t, key=f"corte_11t_{ini_t:%Y%m}")
+        rt = TB.titulares_resumen(ventas_t, dim_art, dim_cli_t, cfg_t, ini_t, fin_t, corte_t, lineas_t, obj_canal_t, obj_subcanal_t, FER)
         st.subheader("11 Titulares (Peñaflor): clientes con compra del distribuidor")
-        st.caption(f"Período {desde_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} · corte {corte_b:%d/%m/%Y} · avance esperado a hoy: "
-                   f"{rt['esperado_pct'] * 100:.0f}% (por días de venta). Los objetivos son del distribuidor entero, no por vendedor. "
+        st.caption(f"Trimestre {ini_t:%d/%m/%Y} – {fin_t:%d/%m/%Y} · corte {corte_t:%d/%m/%Y} · avance esperado a hoy: "
+                   f"{rt['esperado_pct'] * 100:.0f}% del trimestre (por días de venta; cada línea con objetivos por mes sigue su propia curva). "
+                   "Los objetivos son del distribuidor entero, no por vendedor. "
                    "Un cliente cuenta en una línea si compró, en un mismo artículo de la línea, 1 caja cerrada o bulto (autoservicios y "
-                   "OP & VTK) o 3 unidades iguales (tradicionales); las NC restan. Las compras se cuentan desde el "
-                   f"{desde_t:%d/%m/%Y} (como el reporte de Peñaflor). Canal según el rubro del cliente en SIGMA.")
+                   "OP & VTK) o 3 unidades iguales (tradicionales); las NC restan. Las compras se cuentan desde el inicio del "
+                   "trimestre (como el reporte de Peñaflor). Canal según el rubro del cliente en SIGMA.")
         por_def_t = int((cfg_t["fuente"] == "por defecto (S)").sum())
         if por_def_t:
             st.warning(f"{por_def_t} de {len(cfg_t)} artículos de 11 Titulares cuentan por defecto (INCLUIR vacío en el Excel): "
                        "los resultados son provisorios hasta que se marquen S o N.")
 
         def graf_t(df, leyenda=True):
-            d = TB.agregar_proyeccion(df.assign(esperado_pct=rt["esperado_pct"])).assign(avance_pct=df["avance"].clip(upper=1.5), etiqueta=df["estado_txt"].astype(str).str[0] + " " + df["logrado"].astype(str)
+            d = TB.agregar_proyeccion(df).assign(avance_pct=df["avance"].clip(upper=1.5), etiqueta=df["estado_txt"].astype(str).str[0] + " " + df["logrado"].astype(str)
                           + " / " + df["objetivo"].map("{:.0f}".format).astype(str),
                           avance_txt=(df["avance"] * 100).map("{:.0f}%".format), faltan_txt=df["faltan"].map("{:.0f}".format),
-                          esperado_txt=df["esperado_valor"].map("{:.0f}".format),
-                          esperado_pct=rt["esperado_pct"])
+                          esperado_txt=df["esperado_valor"].map("{:.0f}".format))
             orden = list(d["nombre"])
             y = alt.Y("nombre:N", sort=orden, title=None, axis=alt.Axis(labelOverlap=False, labelLimit=220))
             x = alt.X("avance_pct:Q", scale=alt.Scale(domain=[0, 1.7]),
@@ -692,7 +699,7 @@ with tab_11t:
                            "Objetivo": st.column_config.NumberColumn(format="%.0f"),
                            "Faltan": st.column_config.NumberColumn(format="%.0f")})
         st.download_button("Descargar 11 Titulares (CSV)", tabla_t.to_csv(index=False).encode("utf-8"),
-                           file_name=f"11_titulares_{ini_t:%Y%m}_{corte_b:%Y%m%d}.csv", mime="text/csv")
+                           file_name=f"11_titulares_{ini_t:%Y%m}_{corte_t:%Y%m%d}.csv", mime="text/csv")
 
 # ----------------------------------------------------------------------------- pestaña por canal
 with tab_canal:
@@ -737,7 +744,7 @@ with tab_obj:
                     if len(dim_vend) else {})
     _base_obj = cargar_objetivos_base(str(store.root), store.fmt)
     _t_fact, _t_cob, _t_mv, _t_cf, _t_11, _t_fer = st.tabs(["Facturación (mensual)", "Cobertura (bimestral)", "Mis Ventas (bimestral)",
-                                                            "Club Faro (bimestral)", "11 Titulares (bimestral)", "Feriados"])
+                                                            "Club Faro (bimestral)", "11 Titulares (trimestral)", "Feriados"])
     with _t_fact:
         objetivos_ui.panel_objetivos(_sesion, _nombres_obj)
     with _t_cob:

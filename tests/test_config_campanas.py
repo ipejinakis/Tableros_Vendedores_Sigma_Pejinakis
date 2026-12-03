@@ -215,6 +215,36 @@ def test_titulares_semilla_y_tablas_vigentes(tmp_path, monkeypatch):
     assert set(a["articulo_id"]) == {"7", "8"} and lineas["ELEMENTOS"]["propia"] and oc["OP & VTK"] == 90 and os_["Vinotecas"] == 56
 
 
+def test_titulares_trimestre_editable_hitos_y_copia_automatica(st):
+    # HOY = 9/10/2026: el trimestre en curso es oct-dic (2026-10); jul-sep ya está cerrado
+    assert st.es_editable("2026-10", HOY, "titulares") and not st.es_editable("2026-07", HOY, "titulares")
+    st.guardar("x", "titulares", "2026-11", _t_def(), hoy=HOY)               # lo que ya estaba cargado con clave de bimestre
+    d, origen, _ = st.vigente("titulares", "2026-10", None)
+    assert origen == "heredada" and d["catalogo"]["ALMA_MORA"]["objetivo"] == 351          # copia automática al trimestre
+    nuevo = _t_def()
+    nuevo["catalogo"]["ALMA_MORA"]["hitos"] = [120, 239, 342]
+    st.guardar("x", "titulares", "2026-10", nuevo, hoy=HOY)
+    d, origen, _ = st.vigente("titulares", "2026-10", None)
+    assert origen == "propia" and d["catalogo"]["ALMA_MORA"]["hitos"] == [120, 239, 342] and d["catalogo"]["ALMA_MORA"]["objetivo"] == 342
+    assert st.trimestres_con_config() == ["2026-10"]                                    # la clave vieja (2026-11) no es un trimestre
+    for hitos in ([100, 90, 120], [1, 2], [-1, 2, 3]):
+        malo = _t_def()
+        malo["catalogo"]["ALMA_MORA"]["hitos"] = hitos
+        with pytest.raises(CO.ConfigError):
+            st.guardar("x", "titulares", "2026-10", malo, hoy=HOY)
+
+
+def test_titulares_vigentes_lleva_los_hitos_a_las_lineas(tmp_path, monkeypatch):
+    monkeypatch.setattr(CS, "vendedores_con_escala", lambda mes=None: ["101"])
+    s = CS.CampanasStore(tmp_path / "config")
+    d = _t_def()
+    d["catalogo"]["ALMA_MORA"]["hitos"] = [120, 239, 342]
+    s.guardar("x", "titulares", "2026-10", d, hoy=HOY)
+    for dia in (date(2026, 10, 1), date(2026, 11, 15), date(2026, 12, 31)):        # cualquier fecha del trimestre sirve
+        _, lineas, _, _ = CS.titulares_vigentes(dia, None, s)
+        assert lineas["ALMA_MORA"]["hitos"] == [120, 239, 342] and lineas["ALMA_MORA"]["objetivo"] == 342
+
+
 # ----------------------------------------------------------------------------- Cobertura: artículos por categoría
 def test_cobertura_excepciones_se_guardan_y_validan(st):
     st.guardar("x", "cobertura", "2026-09", {"excepciones": {"123": "FOOD", "456": "NINGUNA"}}, hoy=HOY)

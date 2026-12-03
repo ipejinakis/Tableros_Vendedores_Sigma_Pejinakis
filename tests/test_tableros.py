@@ -505,25 +505,50 @@ def test_titulares_compras_nc_restan():
     assert sorted(c["cliente_id"]) == ["as2"]
 
 
-def test_titulares_resumen_cuenta_desde_el_inicio_del_conteo():
-    """El bimestre empieza el 1/9 pero el conteo puede arrancar antes (`desde_conteo`); el avance esperado sigue siendo del bimestre."""
+def test_titulares_resumen_cuenta_desde_el_inicio_del_trimestre():
+    """11 Titulares es trimestral: cuenta desde el 1/10 (agosto/septiembre no) y el esperado se mide sobre el trimestre."""
     _, art, clientes, cfg = _titulares_datos()
-    r_ = av(1, "T1", 6, 1000, vend="101", fecha="2026-08-20", tipo="F")
+    r_ = av(1, "T1", 6, 1000, vend="101", fecha="2026-09-20", tipo="F")
     r_["clienteId"] = "as1"
-    ventas = T.build_fact_ventas([r_], [fa(1, tipo="F", fecha="2026-08-20", vend="101")])
-    solo_bim = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 9, 1), date(2026, 10, 31), date(2026, 9, 20))
-    con_conteo = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 9, 1), date(2026, 10, 31), date(2026, 9, 20),
-                                      desde_conteo=date(2026, 8, 1))
-    assert solo_bim["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 0
-    assert con_conteo["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 1
-    # el avance esperado se mide sobre el período del programa (desde el inicio del conteo)
-    assert con_conteo["esperado_pct"] == TB.fraccion_esperada(date(2026, 8, 1), date(2026, 10, 31), date(2026, 9, 20))
-    assert solo_bim["esperado_pct"] == TB.fraccion_esperada(date(2026, 9, 1), date(2026, 10, 31), date(2026, 9, 20))
+    ventas = T.build_fact_ventas([r_], [fa(1, tipo="F", fecha="2026-09-20", vend="101")])
+    antes = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 10, 1), date(2026, 12, 31), date(2026, 11, 20))
+    assert antes["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 0             # compra de septiembre: otro trimestre
+    r2 = av(2, "T1", 6, 1000, vend="101", fecha="2026-10-05", tipo="F")
+    r2["clienteId"] = "as1"
+    ventas = T.build_fact_ventas([r2], [fa(2, tipo="F", fecha="2026-10-05", vend="101")])
+    con = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 10, 1), date(2026, 12, 31), date(2026, 11, 20))
+    assert con["lineas"].set_index("linea").loc["ALMA_MORA", "logrado"] == 1
+    assert con["esperado_pct"] == TB.fraccion_esperada(date(2026, 10, 1), date(2026, 12, 31), date(2026, 11, 20))
 
 
-def test_inicio_conteo_titulares_por_bimestre():
-    assert TB.inicio_conteo_titulares(date(2026, 11, 1)) == date(2026, 10, 1)      # nov-dic 2026: el programa (trimestre) cuenta desde octubre
-    assert TB.inicio_conteo_titulares(date(2027, 1, 1)) == date(2027, 1, 1)        # sin dato: el conteo es el del bimestre
+def test_trimestre_de():
+    assert TB.trimestre_de("2026-11") == (date(2026, 10, 1), date(2026, 12, 31))
+    assert TB.trimestre_de(date(2027, 2, 15)) == (date(2027, 1, 1), date(2027, 3, 31))
+    assert TB.trimestre_de("2026-09") == (date(2026, 7, 1), date(2026, 9, 30))
+
+
+def test_esperado_hitos_interpola_dentro_de_cada_mes():
+    ini = date(2026, 10, 1)
+    h = [100, 200, 300]
+    assert TB.esperado_hitos(h, ini, date(2026, 9, 30)) == 0.0
+    assert TB.esperado_hitos(h, ini, date(2026, 10, 31)) == pytest.approx(100)        # fin de octubre = hito 1
+    assert TB.esperado_hitos(h, ini, date(2026, 11, 30)) == pytest.approx(200)
+    assert TB.esperado_hitos(h, ini, date(2026, 12, 31)) == pytest.approx(300)
+    mitad = TB.esperado_hitos(h, ini, date(2026, 11, 14))
+    assert 100 < mitad < 200 and mitad == pytest.approx(100 + 100 * TB.fraccion_esperada(date(2026, 11, 1), date(2026, 11, 30), date(2026, 11, 14)))
+    assert TB.esperado_hitos(h, ini, date(2027, 1, 15)) == 300                         # pasado el trimestre
+
+
+def test_titulares_resumen_linea_con_hitos_tiene_su_propio_esperado():
+    ventas, art, clientes, cfg = _titulares_datos()
+    lineas = {"ALMA_MORA": {"nombre": "Alma Mora", "objetivo": 300, "hitos": [100, 200, 300]},
+              "ELEMENTOS": {"nombre": "Elementos", "objetivo": 0, "propia": True}}
+    r = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 10, 1), date(2026, 12, 31), date(2026, 10, 31), lineas)
+    am = r["lineas"].set_index("linea").loc["ALMA_MORA"]
+    assert am["esperado_valor"] == pytest.approx(100) and am["esperado_pct"] == pytest.approx(1 / 3)
+    sin = {"ALMA_MORA": {"nombre": "Alma Mora", "objetivo": 300}}
+    r2 = TB.titulares_resumen(ventas, art, clientes, cfg, date(2026, 10, 1), date(2026, 12, 31), date(2026, 10, 31), sin)
+    assert r2["lineas"].iloc[0]["esperado_pct"] == pytest.approx(r2["esperado_pct"])      # sin hitos: lineal
 
 
 def test_titulares_resumen_lineas_canales_y_subcanales():

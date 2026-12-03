@@ -529,17 +529,40 @@ def titulares_compras(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     return ok.rename(columns={"linea_t": "linea"})[cols].drop_duplicates(["cliente_id", "linea"]).reset_index(drop=True)
 
 
-def inicio_conteo_titulares(inicio_bimestre: date) -> date:
-    """Primer día desde el que cuentan las compras de 11 Titulares para el bimestre que empieza en `inicio_bimestre`
-    (`N.TITULARES_INICIO_CONTEO`; sin dato, el inicio del bimestre)."""
-    d = N.TITULARES_INICIO_CONTEO.get(f"{inicio_bimestre:%Y-%m}")
-    return date.fromisoformat(d) if d else inicio_bimestre
+def trimestre_de(mes_o_fecha) -> tuple[date, date]:
+    """Trimestre calendario (ene–mar, abr–jun, jul–sep, oct–dic) al que pertenece el mes 'AAAA-MM' o la fecha dada."""
+    if isinstance(mes_o_fecha, str):
+        anio, m = (int(x) for x in mes_o_fecha.split("-"))
+    else:
+        anio, m = mes_o_fecha.year, mes_o_fecha.month
+    m0 = 3 * ((m - 1) // 3) + 1
+    return date(anio, m0, 1), (pd.Timestamp(date(anio, m0 + 2, 1)) + pd.offsets.MonthEnd(0)).date()
+
+
+def esperado_hitos(hitos, inicio: date, corte: date, feriados=None) -> float:
+    """Valor acumulado esperado a `corte` según los objetivos ACUMULADOS por mes (`hitos`, uno por mes desde `inicio`):
+    dentro de cada mes se interpola por días de venta entre el hito anterior (0 al arrancar) y el de ese mes."""
+    if corte < inicio:
+        return 0.0
+    previo = 0.0
+    for k, h in enumerate(hitos):
+        m0 = inicio.month - 1 + k
+        ini_k = date(inicio.year + m0 // 12, m0 % 12 + 1, 1)
+        fin_k = (pd.Timestamp(ini_k) + pd.offsets.MonthEnd(0)).date()
+        if corte > fin_k:
+            previo = float(h)
+            continue
+        return previo + (float(h) - previo) * fraccion_esperada(ini_k, fin_k, corte, feriados)
+    return previo
 
 
 def titulares_resumen(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_cliente: pd.DataFrame, cfg_art: pd.DataFrame,
                       inicio: date, fin: date, corte: date, lineas_t: dict | None = None, obj_canal: dict | None = None,
-                      obj_subcanal: dict | None = None, feriados=None, desde_conteo: date | None = None) -> dict:
+                      obj_subcanal: dict | None = None, feriados=None) -> dict:
     """CCC de 11 Titulares del distribuidor: por línea, por canal y por subcanal de OP & VTK, contra sus objetivos.
+
+    `inicio`/`fin` son los del TRIMESTRE (las compras cuentan desde `inicio`). Una línea con `hitos` (objetivos acumulados por
+    mes) tiene su propio avance esperado, interpolado entre hitos; sin hitos y en canales/subcanales, el esperado es lineal.
 
     Devuelve {'lineas', 'canales', 'subcanales'} (DataFrames con logrado, objetivo, avance, esperado_valor, faltan, estado)
     y 'esperado_pct'. Por canal/subcanal el logrado son clientes distintos que califican en AL MENOS una línea."""
@@ -547,16 +570,18 @@ def titulares_resumen(ventas: pd.DataFrame, dim_articulo: pd.DataFrame, dim_clie
     obj_canal = N.TITULARES_OBJ_CANAL if obj_canal is None else obj_canal
     obj_subcanal = N.TITULARES_OBJ_SUBCANAL if obj_subcanal is None else obj_subcanal
     propias = tuple(k for k, i in lineas_t.items() if i.get("propia"))
-    c = titulares_compras(ventas, dim_articulo, dim_cliente, cfg_art, desde_conteo or inicio, corte)   # compras desde `desde_conteo`; avance esperado sobre el bimestre
-    esperado = fraccion_esperada(desde_conteo or inicio, fin, corte, feriados)   # el programa corre desde `desde_conteo` (trimestre)
+    c = titulares_compras(ventas, dim_articulo, dim_cliente, cfg_art, inicio, corte)
+    esperado = fraccion_esperada(inicio, fin, corte, feriados)
 
-    def fila(nombre, logrado, objetivo, **extra):
+    def fila(nombre, logrado, objetivo, hitos=None, **extra):
+        esp_v = esperado_hitos(hitos, inicio, corte, feriados) if hitos else objetivo * esperado
+        esp = esp_v / objetivo if objetivo else esperado
         av = logrado / objetivo if objetivo else 0.0
-        est = estado_avance(av, esperado) if objetivo else "sin_objetivo"
+        est = estado_avance(av, esp) if objetivo else "sin_objetivo"
         return {**extra, "nombre": nombre, "logrado": int(logrado), "objetivo": float(objetivo), "avance": av,
-                "esperado_valor": objetivo * esperado, "faltan": max(objetivo - logrado, 0.0), "estado": est,
+                "esperado_valor": esp_v, "esperado_pct": esp, "faltan": max(objetivo - logrado, 0.0), "estado": est,
                 "estado_txt": ESTADO_CF_TXT[est]}
-    lineas = pd.DataFrame([fila(i["nombre"], c.loc[c["linea"] == k, "cliente_id"].nunique(), i["objetivo"], linea=k)
+    lineas = pd.DataFrame([fila(i["nombre"], c.loc[c["linea"] == k, "cliente_id"].nunique(), i["objetivo"], i.get("hitos"), linea=k)
                            for k, i in lineas_t.items()])
     c_of = c[~c["linea"].isin(propias)]   # canales y subcanales: solo las líneas que pide Peñaflor (no "Elementos")
     canales = pd.DataFrame([fila(k, c_of.loc[c_of["canal"] == k, "cliente_id"].nunique(), obj_canal.get(k, 0)) for k in N.TITULARES_CANALES])

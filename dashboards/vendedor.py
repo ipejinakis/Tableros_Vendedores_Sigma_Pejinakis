@@ -70,11 +70,12 @@ if not meses:
 sb = st.sidebar
 mes = sb.selectbox("Mes", list(reversed(meses)))
 inicio_b, fin_b = TB.bimestre_de(mes)
+inicio_t, fin_t = TB.trimestre_de(mes)      # 11 Titulares es trimestral
 anio, m = (int(x) for x in mes.split("-"))
 inicio_m = date(anio, m, 1)
 fin_m = (pd.Timestamp(inicio_m) + pd.offsets.MonthEnd(0)).date()
 try:
-    ventas, tablas, meta = cargar(str(store.root), store.fmt, min(inicio_m, inicio_b, TB.inicio_conteo_titulares(inicio_b)), max(fin_m, fin_b))
+    ventas, tablas, meta = cargar(str(store.root), store.fmt, min(inicio_m, inicio_b, inicio_t), max(fin_m, fin_b, fin_t))
 except FileNotFoundError as exc:
     st.error(f"Falta una tabla: {exc}")
     st.stop()
@@ -89,7 +90,7 @@ tablas["obj_mis_ventas"], tablas["cfg_campana_articulo"], NOMBRES_CAMP = CS.tabl
     "mis_ventas", inicio_b, tablas["obj_mis_ventas"], tablas["cfg_campana_articulo"])
 tablas["obj_club_faro"], tablas["cfg_club_faro_articulo"], LINEAS_CF = CS.tablas_vigentes(
     "club_faro", inicio_b, tablas["obj_club_faro"], tablas["cfg_club_faro_articulo"])
-tablas["cfg_11_titulares_articulo"], LINEAS_T, OBJ_CANAL_T, OBJ_SUBCANAL_T = CS.titulares_vigentes(inicio_b, tablas["cfg_11_titulares_articulo"])
+tablas["cfg_11_titulares_articulo"], LINEAS_T, OBJ_CANAL_T, OBJ_SUBCANAL_T = CS.titulares_vigentes(inicio_t, tablas["cfg_11_titulares_articulo"])
 
 ventas_mes = ventas[(pd.to_datetime(ventas["fecha"]) >= pd.Timestamp(inicio_m)) & (pd.to_datetime(ventas["fecha"]) <= pd.Timestamp(fin_m))]
 ultimo = TB.ultimo_dia_con_ventas(ventas_mes)
@@ -304,23 +305,23 @@ if _tiene_cf:
 if _tiene_11t:
     with _tabs["11 Titulares"]:
         cfg_t, dim_cli_t = tablas["cfg_11_titulares_articulo"], tablas["dim_cliente"]
-        desde_t = TB.inicio_conteo_titulares(inicio_b)      # el conteo oficial arranca antes del bimestre
-        ventas_b = ventas[(pd.to_datetime(ventas["fecha"]) >= pd.Timestamp(desde_t)) & (pd.to_datetime(ventas["fecha"]) <= pd.Timestamp(fin_b))]
-        rt = TB.titulares_resumen(ventas_b, dim_art, dim_cli_t, cfg_t, inicio_b, fin_b, corte, LINEAS_T, OBJ_CANAL_T, OBJ_SUBCANAL_T, FER, desde_t)
+        corte_t = min(corte, fin_t)       # el programa es trimestral: se cuenta desde el inicio del trimestre hasta tu corte
+        ventas_b = ventas[(pd.to_datetime(ventas["fecha"]) >= pd.Timestamp(inicio_t)) & (pd.to_datetime(ventas["fecha"]) <= pd.Timestamp(fin_t))]
+        rt = TB.titulares_resumen(ventas_b, dim_art, dim_cli_t, cfg_t, inicio_t, fin_t, corte_t, LINEAS_T, OBJ_CANAL_T, OBJ_SUBCANAL_T, FER)
         # Tu aporte: clientes tuyos que califican en cada línea (misma regla, solo con tus ventas)
-        mis_cc = TB.titulares_compras(ventas_b[ventas_b["vendedor_id"].astype(str) == VID], dim_art, dim_cli_t, cfg_t, desde_t, corte)
+        mis_cc = TB.titulares_compras(ventas_b[ventas_b["vendedor_id"].astype(str) == VID], dim_art, dim_cli_t, cfg_t, inicio_t, corte_t)
         aporte = mis_cc.groupby("linea")["cliente_id"].nunique()
         if int((cfg_t["fuente"] == "por defecto (S)").sum()):
             st.warning("Resultados provisorios: todavía no están confirmados los artículos de cada línea.")
-        st.write(f"11 Titulares (Peñaflor), período {desde_t:%d/%m} – {fin_b:%d/%m/%Y}. **El objetivo es de toda la distribuidora**: "
+        st.write(f"11 Titulares (Peñaflor), trimestre {inicio_t:%d/%m} – {fin_t:%d/%m/%Y}. **El objetivo es de toda la distribuidora**: "
                  f"entre todos tenemos que llegar a cada número. Avance esperado a hoy: **{rt['esperado_pct'] * 100:.0f}%**.")
         st.caption("Un cliente cuenta en una línea si compró, en un mismo artículo de la línea, 1 caja cerrada (autoservicios y OP & VTK) "
-                   "o 3 unidades iguales (tradicionales); las NC restan. Cuenta desde el " f"{desde_t:%d/%m/%Y}.")
+                   "o 3 unidades iguales (tradicionales); las NC restan. Cuenta desde el " f"{inicio_t:%d/%m/%Y}.")
         lin = rt["lineas"]
-        d = TB.agregar_proyeccion(lin.assign(esperado_pct=rt["esperado_pct"])).assign(avance_pct=lin["avance"].clip(upper=1.5),
+        d = TB.agregar_proyeccion(lin).assign(avance_pct=lin["avance"].clip(upper=1.5),
                        etiqueta=lin["estado_txt"].astype(str).str[0] + " " + lin["logrado"].astype(str) + " / " + lin["objetivo"].map("{:.0f}".format).astype(str),
                        avance_txt=(lin["avance"] * 100).map("{:.0f}%".format), faltan_txt=lin["faltan"].map("{:.0f}".format),
-                       esperado_txt=lin["esperado_valor"].map("{:.0f}".format), esperado_pct=rt["esperado_pct"])
+                       esperado_txt=lin["esperado_valor"].map("{:.0f}".format))
         orden = list(d["nombre"])
         y = alt.Y("nombre:N", sort=orden, title=None, axis=alt.Axis(labelOverlap=False, labelLimit=220))
         x = alt.X("avance_pct:Q", scale=alt.Scale(domain=[0, 1.7]),

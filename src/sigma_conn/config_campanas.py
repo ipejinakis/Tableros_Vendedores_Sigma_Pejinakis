@@ -22,7 +22,8 @@ from pathlib import Path
 import pandas as pd
 
 from . import negocio as N
-from .config_bimestre import bimestre_clave, bimestre_texto
+from .config_bimestre import (bimestre_clave, bimestre_legado_de_trimestre, bimestre_texto, trimestre_clave, trimestre_fin,
+                              trimestre_texto)
 from .config_objetivos import ConfigError, ConflictoError, _LOCK, ruta_config, vendedores_con_escala
 
 MODULOS = ("mis_ventas", "club_faro", "titulares", "cobertura")
@@ -84,7 +85,19 @@ def validar(modulo: str, d: dict, vendedores_ok: set[str]) -> dict:
                 raise ConfigError(f"{nombre}: el objetivo debe ser un número.") from e
             if obj_l < 0:
                 raise ConfigError("Los objetivos no pueden ser negativos.")
-            out_cat[k] = {"nombre": nombre, "objetivo": int(round(obj_l)), "propia": bool(info.get("propia", False))}
+            hitos = info.get("hitos")
+            if hitos:       # objetivos ACUMULADOS por mes del trimestre (3 valores no decrecientes); el objetivo es el último
+                try:
+                    hitos = [int(round(float(h))) for h in hitos]
+                except (TypeError, ValueError) as e:
+                    raise ConfigError(f"{nombre}: los objetivos por mes deben ser números.") from e
+                if len(hitos) != 3 or min(hitos) < 0:
+                    raise ConfigError(f"{nombre}: cargá los 3 objetivos acumulados del trimestre (no negativos).")
+                if hitos[0] > hitos[1] or hitos[1] > hitos[2]:
+                    raise ConfigError(f"{nombre}: los objetivos acumulados no pueden bajar de un mes al siguiente.")
+                obj_l = hitos[2]
+            out_cat[k] = {"nombre": nombre, "objetivo": int(round(obj_l)), "propia": bool(info.get("propia", False)),
+                          **({"hitos": hitos} if hitos else {})}
         else:
             tc, modo = str(info.get("tipo_cliente", "")).upper(), str(info.get("modo", ""))
             if tc not in TIPOS_CLIENTE:
@@ -215,8 +228,14 @@ class CampanasStore:
         return sorted(self._leer()["datos"].get(modulo, {}))
 
     @staticmethod
-    def es_editable(clave: str, hoy: date) -> bool:
+    def es_editable(clave: str, hoy: date, modulo: str | None = None) -> bool:
+        if modulo == "titulares":        # 11 Titulares se define por trimestre
+            return clave >= trimestre_clave(hoy)
         return clave >= bimestre_clave(hoy)
+
+    def trimestres_con_config(self) -> list[str]:
+        """Trimestres de 11 Titulares con definición propia (las claves viejas de bimestre —nov, sep…— no cuentan)."""
+        return sorted(k for k in self._leer()["datos"].get("titulares", {}) if k[5:] in ("01", "04", "07", "10"))
 
     def propia(self, modulo: str, clave: str) -> dict | None:
         return (self._leer()["datos"].get(modulo, {}).get(clave) or {}).get("definicion")
@@ -229,6 +248,16 @@ class CampanasStore:
         p = (datos["datos"].get(modulo, {}).get(clave) or {}).get("definicion")
         if p is not None:
             return p, "propia", ver
+        if modulo == "titulares":
+            # 11 Titulares era bimestral: si el trimestre no tiene definición propia, rige (copia automática) lo que se
+            # había cargado con la clave del bimestre; después, lo del Excel de ese bimestre.
+            viejo = bimestre_legado_de_trimestre(clave)
+            p = (datos["datos"].get(modulo, {}).get(viejo) or {}).get("definicion")
+            if p is not None:
+                return p, "heredada", ver
+            if semilla and semilla[0] in (bimestre_texto(clave), bimestre_texto(viejo)):
+                return semilla[1], "excel", ver
+            return json.loads(json.dumps(VACIA)), "vacia", ver
         if semilla and semilla[0] == bimestre_texto(clave):
             return semilla[1], "excel", ver
         return json.loads(json.dumps(VACIA)), "vacia", ver
@@ -236,8 +265,8 @@ class CampanasStore:
     def guardar(self, actor: str, modulo: str, clave: str, definicion: dict, semilla: tuple[str, dict] | None = None,
                 motivo: str = "", version_base: int | None = None, hoy: date | None = None, copia: bool = False) -> dict:
         hoy = hoy or date.today()
-        if not self.es_editable(clave, hoy):
-            raise ConfigError(f"El bimestre {bimestre_texto(clave)} ya está cerrado: solo se puede consultar.")
+        if not self.es_editable(clave, hoy, modulo):
+            raise ConfigError(f"El período {_texto_periodo(modulo, clave)} ya está cerrado: solo se puede consultar.")
         with _LOCK:
             datos = self._leer()
             if version_base is not None and int(datos.get("version", 0)) != int(version_base):
@@ -260,8 +289,8 @@ class CampanasStore:
     def descartar(self, actor: str, modulo: str, clave: str, motivo: str = "", hoy: date | None = None) -> None:
         """Borra la definición propia del bimestre (vuelve a lo del Excel o a vacío)."""
         hoy = hoy or date.today()
-        if not self.es_editable(clave, hoy):
-            raise ConfigError(f"El bimestre {bimestre_texto(clave)} ya está cerrado: solo se puede consultar.")
+        if not self.es_editable(clave, hoy, modulo):
+            raise ConfigError(f"El período {_texto_periodo(modulo, clave)} ya está cerrado: solo se puede consultar.")
         with _LOCK:
             datos = self._leer()
             if clave not in datos["datos"].get(modulo, {}):
@@ -293,6 +322,10 @@ class CampanasStore:
             if len(out) >= limite:
                 break
         return out
+
+
+def _texto_periodo(modulo: str, clave: str) -> str:
+    return trimestre_texto(clave) if modulo == "titulares" else bimestre_texto(clave)
 
 
 def _ahora() -> str:
@@ -390,11 +423,12 @@ def a_tablas_club_faro(d: dict, clave: str) -> tuple[pd.DataFrame, pd.DataFrame,
 
 def a_tablas_titulares(d: dict, clave: str) -> tuple[pd.DataFrame, dict, dict, dict]:
     """(artículos, líneas, objetivos por canal, objetivos por subcanal) de 11 Titulares en el formato que lee `titulares_resumen`."""
-    per = bimestre_texto(clave)
+    per = f"{clave}/{trimestre_fin(clave):%Y-%m}"
     art = pd.DataFrame([{"linea": k, "articulo_id": a, "descripcion": "", "incluir": True, "fuente": "editado en el tablero",
                          "periodo": per} for k, ids in d["articulos"].items() for a in ids],
                        columns=["linea", "articulo_id", "descripcion", "incluir", "fuente", "periodo"])
-    lineas = {k: {"nombre": i["nombre"], "objetivo": i["objetivo"], **({"propia": True} if i.get("propia") else {})}
+    lineas = {k: {"nombre": i["nombre"], "objetivo": i["objetivo"], **({"propia": True} if i.get("propia") else {}),
+                  **({"hitos": list(i["hitos"])} if i.get("hitos") else {})}
               for k, i in d["catalogo"].items()}
     return art, lineas, dict(d.get("canales") or {}), dict(d.get("subcanales") or {})
 
@@ -418,9 +452,10 @@ def categoria_efectiva(base: pd.Series, excepciones: dict) -> pd.Series:
 
 
 def titulares_vigentes(inicio_bimestre: date, base_art: pd.DataFrame | None, store: "CampanasStore | None" = None):
-    """(artículos, líneas, obj_canal, obj_subcanal) de 11 Titulares del bimestre. Sin definición propia ni del Excel: vacío.
+    """(artículos, líneas, obj_canal, obj_subcanal) de 11 Titulares del TRIMESTRE que contiene a
+    `inicio_bimestre` (cualquier fecha del trimestre sirve). Sin definición propia, heredada ni del Excel: vacío.
     Si falla la lectura, usa lo de `negocio.py` y el Excel."""
-    clave = bimestre_clave(inicio_bimestre)
+    clave = trimestre_clave(inicio_bimestre)
     try:
         d, origen, _ = (store or store_por_defecto()).vigente("titulares", clave, semilla_titulares(None, base_art))
         if origen == "excel":

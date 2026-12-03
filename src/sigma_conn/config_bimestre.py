@@ -13,6 +13,7 @@ todo aunque el Excel de la semilla sea de otro período) y el historial en `hist
 """
 from __future__ import annotations
 
+import calendar
 import json
 import os
 from datetime import date, datetime, timezone
@@ -48,6 +49,53 @@ def siguiente_bimestre(clave: str) -> str:
     if m > 12:
         anio, m = anio + 1, m - 12
     return f"{anio:04d}-{m:02d}"
+
+
+# ----------------------------------------------------------------------------- trimestres (solo 11 Titulares)
+# El programa 11 Titulares de Peñaflor es TRIMESTRAL (T1 ene-mar, T2 abr-jun, T3 jul-sep, T4 oct-dic); lo demás es bimestral.
+_MESES_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def trimestre_clave(d: date) -> str:
+    """Primer mes (AAAA-MM) del trimestre al que pertenece `d`: nov -> 2026-10."""
+    return f"{d.year:04d}-{3 * ((d.month - 1) // 3) + 1:02d}"
+
+
+def trimestre_inicio(clave: str) -> date:
+    anio, m = (int(x) for x in clave.split("-"))
+    return date(anio, 3 * ((m - 1) // 3) + 1, 1)      # una clave que no es de trimestre (p. ej. la vieja 2026-11) se ajusta a su trimestre
+
+
+def trimestre_fin(clave: str) -> date:
+    """Último día del trimestre."""
+    ini = trimestre_inicio(clave)
+    m = ini.month + 2
+    return date(ini.year, m, calendar.monthrange(ini.year, m)[1])
+
+
+def trimestre_texto(clave: str) -> str:
+    """'2026-10' -> 'oct–dic 2026'."""
+    ini = trimestre_inicio(clave)
+    return f"{_MESES_ES[ini.month - 1]}–{_MESES_ES[ini.month + 1]} {ini.year}"
+
+
+def siguiente_trimestre(clave: str) -> str:
+    ini = trimestre_inicio(clave)
+    m = ini.month + 3
+    return f"{ini.year + (m > 12):04d}-{m - 12 if m > 12 else m:02d}"
+
+
+def trimestre_anterior(clave: str) -> str:
+    ini = trimestre_inicio(clave)
+    m = ini.month - 3
+    return f"{ini.year - (m < 1):04d}-{m + 12 if m < 1 else m:02d}"
+
+
+def bimestre_legado_de_trimestre(clave: str) -> str:
+    """Clave de bimestre con la que se cargaba 11 Titulares antes de pasar a trimestral: el último bimestre completo del
+    trimestre (oct-dic -> 2026-11). Sirve para copiar automáticamente lo que ya estaba cargado."""
+    ini = trimestre_inicio(clave)
+    return bimestre_clave(date(ini.year, ini.month + 2, 1))
 
 
 def _limpiar(v):

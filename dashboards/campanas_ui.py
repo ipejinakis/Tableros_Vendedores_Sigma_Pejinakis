@@ -49,44 +49,52 @@ def panel_campanas(modulo: str, base_obj, base_art, sesion: dict, nombres_vend: 
     store = CS.store_por_defecto()
     semilla = CS.SEMILLAS[modulo](base_obj, base_art)
     palabra, plural = _NOMBRE_MOD[modulo], _PLURAL[modulo]
+    tri = modulo == "titulares"          # 11 Titulares (Peñaflor) es TRIMESTRAL; lo demás, bimestral
+    per = CB.trimestre_texto if tri else CB.bimestre_texto
+    periodo = "trimestre" if tri else "bimestre"
+    actual = CB.trimestre_clave(hoy) if tri else CB.bimestre_clave(hoy)
 
-    bimestres = sorted({*store.bimestres_con_config(modulo), CB.bimestre_clave(hoy), CB.siguiente_bimestre(CB.bimestre_clave(hoy))},
-                       reverse=True)
-    clave = st.selectbox("Bimestre", bimestres, index=bimestres.index(CB.bimestre_clave(hoy)), key=f"cp_bim_{modulo}",
-                         format_func=CB.bimestre_texto)
-    editable = store.es_editable(clave, hoy)
+    if tri:
+        periodos = sorted({*store.trimestres_con_config(), actual, CB.siguiente_trimestre(actual)}, reverse=True)
+    else:
+        periodos = sorted({*store.bimestres_con_config(modulo), actual, CB.siguiente_bimestre(actual)}, reverse=True)
+    clave = st.selectbox(periodo.capitalize(), periodos, index=periodos.index(actual), key=f"cp_bim_{modulo}", format_func=per)
+    editable = store.es_editable(clave, hoy, modulo)
     d, origen, version = store.vigente(modulo, clave, semilla)
     cat = d["catalogo"]
 
     if not editable:
-        st.info(f"{CB.bimestre_texto(clave)} es un bimestre cerrado: solo se puede consultar.")
+        st.info(f"{per(clave)} es un {periodo} cerrado: solo se puede consultar.")
     else:
-        if clave == CB.bimestre_clave(hoy):
-            st.warning(f"Estás editando el bimestre en curso: al guardar, **se recalcula todo el bimestre** con las {plural} nuevas.")
+        if clave == actual:
+            st.warning(f"Estás editando el {periodo} en curso: al guardar, **se recalcula todo el {periodo}** con las {plural} nuevas.")
         if origen == "propia":
-            st.caption(f"Este bimestre tiene definición propia (versión {version} del archivo).")
+            st.caption(f"Este {periodo} tiene definición propia (versión {version} del archivo).")
+        elif origen == "heredada":
+            st.caption("Este trimestre todavía no se editó como trimestre: rige lo que ya estaba cargado para nov–dic (copia automática). "
+                       "Al guardar cualquier cambio se crea la definición propia del trimestre; los objetivos acumulados por mes se cargan en el paso 1.")
         elif origen == "excel":
             st.caption("Este bimestre todavía no se editó en el tablero: rigen las "
                        f"{plural} cargadas desde el Excel. Al guardar cualquier cambio se crea la definición propia.")
         else:
-            st.caption(f"Este bimestre todavía no tiene {plural} cargadas.")
+            st.caption(f"Este {periodo} todavía no tiene {plural} cargadas.")
     if st.session_state.get("_cp_ok"):
         st.success(st.session_state.pop("_cp_ok"))
 
     # --- copiar del bimestre anterior (un bimestre nuevo arranca vacío)
     if editable and origen == "vacia":
-        previo = CS.bimestre_anterior(clave)
+        previo = CB.trimestre_anterior(clave) if tri else CS.bimestre_anterior(clave)
         d_prev, o_prev, _ = store.vigente(modulo, previo, semilla)
         if d_prev["catalogo"]:
-            if st.button(f"Copiar {plural}, artículos y objetivos de {CB.bimestre_texto(previo)}", key=f"cp_copiar_{modulo}_{clave}",
-                         help="Crea la definición de este bimestre como copia de la anterior; después la editás."):
-                _guardar(store, modulo, clave, d_prev, semilla, f"copia de {CB.bimestre_texto(previo)}", version, hoy,
-                         f"Copiado de {CB.bimestre_texto(previo)}.", copia=True)
+            if st.button(f"Copiar {plural}, artículos y objetivos de {per(previo)}", key=f"cp_copiar_{modulo}_{clave}",
+                         help=f"Crea la definición de este {periodo} como copia de la anterior; después la editás."):
+                _guardar(store, modulo, clave, d_prev, semilla, f"copia de {per(previo)}", version, hoy,
+                         f"Copiado de {per(previo)}.", copia=True)
 
     ck = f"{modulo}-{clave}-{version}"        # al guardar cambia la versión y los editores se reinician con lo nuevo
 
     # ------------------------------------------------------------------ 1) catálogo
-    st.markdown(f"#### 1. {plural.capitalize()} del bimestre")
+    st.markdown(f"#### 1. {plural.capitalize()} del {periodo}")
     if modulo == "mis_ventas":
         filas = [{"Clave": k, "Nombre": i["nombre"], "Cobertura": "COBERTURA" in i["tipos"], "Volumen": "VOLUMEN" in i["tipos"]}
                  for k, i in cat.items()]
@@ -95,11 +103,16 @@ def panel_campanas(modulo: str, base_obj, base_art, sesion: dict, nombres_vend: 
                     "Cobertura": st.column_config.CheckboxColumn(help="Mide clientes distintos con compra de la campaña."),
                     "Volumen": st.column_config.CheckboxColumn(help="Mide unidades netas de la campaña (las notas de crédito restan).")}
     elif modulo == "titulares":
-        filas = [{"Clave": k, "Nombre": i["nombre"], "Objetivo": i["objetivo"], "Propia": bool(i.get("propia"))} for k, i in cat.items()]
-        cols = ["Clave", "Nombre", "Objetivo", "Propia"]
+        ini_tr = CB.trimestre_inicio(clave)
+        et = [f"Acum. {CB._MESES_ES[(ini_tr.month - 1 + k) % 12]}" for k in range(3)]     # Acum. oct / Acum. nov / Acum. dic
+        filas = [{"Clave": k, "Nombre": i["nombre"], "Propia": bool(i.get("propia")),
+                  **dict(zip(et, i.get("hitos") or [None, None, i["objetivo"]]))} for k, i in cat.items()]
+        cols = ["Clave", "Nombre", *et, "Propia"]
+        _h = "Clientes con compra ACUMULADOS que tiene que lograr el distribuidor entero en la línea a fin de ese mes."
         cfg_cols = {"Nombre": st.column_config.TextColumn(required=True),
-                    "Objetivo": st.column_config.NumberColumn(format="%d", min_value=0, step=1,
-                                                              help="Clientes con compra que tiene que lograr el distribuidor entero en la línea."),
+                    et[0]: st.column_config.NumberColumn(format="%d", min_value=0, step=1, help=_h + " Dejalo vacío (junto con el del mes 2) si solo hay objetivo final."),
+                    et[1]: st.column_config.NumberColumn(format="%d", min_value=0, step=1, help=_h),
+                    et[2]: st.column_config.NumberColumn(format="%d", min_value=0, step=1, help=_h + " Es el objetivo del trimestre."),
                     "Propia": st.column_config.CheckboxColumn(help="Parámetro propio de Pejinakis (no lo pide Peñaflor): no suma a los canales.")}
     else:
         filas = [{"Clave": k, "Nombre": i["nombre"], "Tipo de cliente": i["tipo_cliente"], "Modo": i["modo"]} for k, i in cat.items()]
@@ -131,16 +144,24 @@ def panel_campanas(modulo: str, base_obj, base_art, sesion: dict, nombres_vend: 
                     tipos = [t for t, on in (("COBERTURA", r["Cobertura"]), ("VOLUMEN", r["Volumen"])) if bool(on)]
                     nuevo_cat[k] = {"nombre": nombre, "tipos": tipos}
                 elif modulo == "titulares":
-                    nuevo_cat[k] = {"nombre": nombre, "objetivo": r["Objetivo"] if pd.notna(r["Objetivo"]) else 0, "propia": bool(r["Propia"]) if pd.notna(r["Propia"]) else False}   # una celda vacía (NaN) NO es True
+                    vals = [r[e] for e in et]
+                    if all(pd.notna(v) for v in vals):         # los 3 hitos acumulados
+                        extra = {"objetivo": vals[2], "hitos": [float(v) for v in vals]}
+                    elif pd.isna(vals[0]) and pd.isna(vals[1]):  # solo objetivo final (sin curva por mes)
+                        extra = {"objetivo": vals[2] if pd.notna(vals[2]) else 0}
+                    else:
+                        st.error(f"«{nombre}»: cargá los 3 objetivos acumulados (o solo el último).")
+                        st.stop()
+                    nuevo_cat[k] = {"nombre": nombre, **extra, "propia": bool(r["Propia"]) if pd.notna(r["Propia"]) else False}   # una celda vacía (NaN) NO es True
                 else:
                     nuevo_cat[k] = {"nombre": nombre, "tipo_cliente": r["Tipo de cliente"], "modo": r["Modo"]}
             nuevo = {**d, "catalogo": nuevo_cat,
                      "articulos": {k: v for k, v in d["articulos"].items() if k in nuevo_cat},
                      "objetivos": [o for o in d["objetivos"] if o["clave"] in nuevo_cat and
                                    (modulo != "mis_ventas" or o["tipo"] in nuevo_cat[o["clave"]]["tipos"])]}
-            _guardar(store, modulo, clave, nuevo, semilla, motivo1, version, hoy, f"{plural.capitalize()} guardadas para {CB.bimestre_texto(clave)}.")
+            _guardar(store, modulo, clave, nuevo, semilla, motivo1, version, hoy, f"{plural.capitalize()} guardadas para {per(clave)}.")
         if origen == "propia" and c2.button("Descartar lo editado", key=f"cp_desc_{ck}",
-                                            help="Borra la definición propia de este bimestre (vuelve a lo del Excel, o a vacío)."):
+                                            help=f"Borra la definición propia de este {periodo} (vuelve a lo cargado antes o a vacío)."):
             try:
                 store.descartar(st.session_state.get("usuario", {}).get("usuario", "?"), modulo, clave, motivo1, hoy)
                 st.session_state["_cp_ok"] = "Definición descartada."
@@ -243,7 +264,7 @@ def _objetivos_canales(store, modulo, clave, d, semilla, editable, ck, version, 
 
 def _historial(store: CS.CampanasStore, modulo: str, clave: str) -> None:
     st.markdown("**Historial de cambios**")
-    todos = st.checkbox("Mostrar todos los bimestres", value=False, key=f"cp_hist_{modulo}")
+    todos = st.checkbox("Mostrar todos los períodos", value=False, key=f"cp_hist_{modulo}")
     hist = store.historial(modulo, None if todos else clave)
     if not hist:
         st.caption("Todavía no hay cambios registrados.")
@@ -252,9 +273,10 @@ def _historial(store: CS.CampanasStore, modulo: str, clave: str) -> None:
     for r in hist:
         for c in r["cambios"] or [{"campo": "(sin diferencias)", "antes": "", "despues": ""}]:
             filas.append({"Cuándo (UTC)": r["cuando"].replace("T", " ")[:16], "Quién": r["actor"],
-                          "Bimestre": CB.bimestre_texto(r["bimestre"]), "Qué": c["campo"],
+                          "Período": (CB.trimestre_texto(r["bimestre"]) if modulo == "titulares" and r["bimestre"][5:] in ("01", "04", "07", "10")
+                                      else CB.bimestre_texto(r["bimestre"])), "Qué": c["campo"],
                           "Antes": _fmt(c["antes"]), "Después": _fmt(c["despues"]),
-                          "Motivo": r.get("motivo", "") or {"copia": "copia del bimestre anterior", "descarte": "se descartó lo editado"}.get(r.get("tipo"), "")})
+                          "Motivo": r.get("motivo", "") or {"copia": "copia del período anterior", "descarte": "se descartó lo editado"}.get(r.get("tipo"), "")})
     st.dataframe(pd.DataFrame(filas), hide_index=True, use_container_width=True)
 
 
