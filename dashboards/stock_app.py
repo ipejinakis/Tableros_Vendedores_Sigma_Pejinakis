@@ -34,11 +34,22 @@ try:
 except Exception:  # noqa: BLE001  (si cambia la API, el tablero sigue funcionando)
     pass
 
+# Stock de Piso arranca en tema CLARO. Streamlit guarda la elección en el navegador (por dirección): se escribe una sola
+# vez y se recarga; después, si alguien cambia el tema desde el menú, se respeta. El script se inyecta en la página
+# principal porque el recuadro del componente no tiene permiso para recargarla.
+_components.html("""<script>
+  const p = window.parent, s = p.document.createElement("script");
+  s.textContent = `try{if(!localStorage.getItem("pj_tema_inicial")){localStorage.setItem("pj_tema_inicial","1");
+    if(localStorage.getItem("pj_tema_inicial")){localStorage.setItem("stActiveTheme-"+location.pathname+"-v2",'"Light"');location.reload();}}}catch(e){}`;
+  p.document.head.appendChild(s);
+</script>""", height=0)
+
 import auth_ui  # noqa: E402
 import estilo_pej as E  # noqa: E402
 from sigma_conn import auth as A  # noqa: E402
 
 E.aplicar_estilo()                      # el CSS del proyecto también vale para la pantalla de ingreso
+E.tema_claro_por_defecto()
 usuario = auth_ui.requerir_login()
 E.barra_lateral_nav("Stock de Piso", usuario["rol"])
 st.session_state["_pj_bloque_ok"] = False

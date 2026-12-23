@@ -7,8 +7,8 @@ TXT = "#787878"          # todo mark_text debe llevar color=TXT (nunca dejar el 
 
 
 def mostrar_logo(ancho: int = 200) -> None:
-    """Logo de Pejinakis con versión para tema claro y para tema oscuro (se alterna por CSS según el tema del
-    navegador/sistema, igual que Streamlit en modo "automático"). Imágenes embebidas en base64: sin archivos estáticos."""
+    """Logo de Pejinakis con versión para tema claro y para tema oscuro (según el tema activo de Streamlit;
+    si no se puede saber, según el del sistema). Imágenes embebidas en base64: sin archivos estáticos."""
     import base64
     from pathlib import Path
 
@@ -17,10 +17,19 @@ def mostrar_logo(ancho: int = 200) -> None:
     def b64(nombre: str) -> str:
         return base64.b64encode((Path(__file__).resolve().parent / "assets" / nombre).read_bytes()).decode()
 
+    try:
+        tema = st.context.theme.type       # el tema que Streamlit tiene activo, que puede no ser el del sistema
+    except Exception:  # noqa: BLE001  (Streamlit viejo)
+        tema = None
+    if tema == "light":
+        alternar = ""
+    elif tema == "dark":
+        alternar = ".logo-pej.claro{display:none;}.logo-pej.oscuro{display:block;}"
+    else:
+        alternar = "@media (prefers-color-scheme: dark){.logo-pej.claro{display:none;}.logo-pej.oscuro{display:block;}}"
     css = (
         f".logo-pej{{width:{ancho}px;max-width:60%;height:auto;margin:0 0 .25rem 0;}}"
-        ".logo-pej.oscuro{display:none;}"
-        "@media (prefers-color-scheme: dark){.logo-pej.claro{display:none;}.logo-pej.oscuro{display:block;}}"
+        ".logo-pej.oscuro{display:none;}" + alternar
     )
     # Todo en una línea y sin sangría: con 4+ espacios al inicio Markdown lo toma como bloque de código.
     html = (
