@@ -11,12 +11,20 @@ Torre de control es el login de esos tableros (`require_login(roles=[ROL_GERENCI
 ORDEN_GRUPOS = ("Análisis", "Finanzas", "Gerencia")
 
 TABLEROS = [
-    {"titulo": "Rentabilidad", "grupo": "Análisis", "url": "https://tablerosrentabilidad.pejinakisit.com", "roles": ("gerente",)},
-    {"titulo": "Control tower", "grupo": "Gerencia", "url": "https://tablerostorre.pejinakisit.com", "roles": ("gerente",)},
-    {"titulo": "Ventas", "grupo": "Análisis", "url": "https://tablerosventas.pejinakisit.com", "roles": None},
+    {"titulo": "Rentabilidad", "grupo": "Análisis", "url": "https://tablerosrentabilidad.pejinakisit.com",
+     "roles": ("gerente",)},
+    {"titulo": "Control tower", "grupo": "Gerencia", "url": "https://tablerostorre.pejinakisit.com",
+     "roles": ("gerente",)},
+    {"titulo": "Agente de datos", "grupo": "Gerencia", "url": "https://agente.pejinakisit.com",
+     "roles": ("gerente",)},
+    {"titulo": "Ventas", "grupo": "Análisis", "url": "https://tablerosventas.pejinakisit.com",
+     "roles": None},
     {"titulo": "Stock de Piso", "grupo": "Análisis", "url": "https://tablerosstockdepiso.pejinakisit.com",
      "roles": ("gerente",)},
-    # "Chequeo de transferencias" (Finanzas) está apagado en tableros.yaml hasta publicar su hostname.
+    {"titulo": "Chequeo de transferencias", "grupo": "Finanzas", "url": "https://tablerostransferencias.pejinakisit.com",
+     "roles": ("gerente",)},
+    {"titulo": "Envases y Esqueletos", "grupo": "Análisis", "url": "https://tablerosenvases.pejinakisit.com",
+     "roles": ("gerente",)},
 ]
 
 
