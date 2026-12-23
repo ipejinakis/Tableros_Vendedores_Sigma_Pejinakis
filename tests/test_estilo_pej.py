@@ -37,9 +37,9 @@ def test_textos_de_periodo_y_variacion():
 
 
 def test_el_menu_solo_muestra_ventas_a_supervisores_y_vendedores():
-    """La regla de oro, en el menú: gerente ve los tres tableros; supervisor y vendedor, solo Ventas.
+    """La regla de oro, en el menú: gerente ve todos (incluido Stock de Piso); supervisor y vendedor, solo Ventas.
     (Lo que realmente impide entrar a Rentabilidad o a Torre es el login de esos tableros.)"""
-    assert [t["titulo"] for t in MT.visibles("gerente")] == ["Rentabilidad", "Control tower", "Ventas"]
+    assert [t["titulo"] for t in MT.visibles("gerente")] == ["Rentabilidad", "Control tower", "Ventas", "Stock de Piso"]
     for rol in ("supervisor", "vendedor", None, "otro"):
         assert [t["titulo"] for t in MT.visibles(rol)] == ["Ventas"]
 

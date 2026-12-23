@@ -7,6 +7,7 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Correr con sudo."; exit 1; }
 APP_DIR="${APP_DIR:-/opt/tableros-sigma}"
 PUERTO="${PUERTO:-8510}"
+PUERTO_STOCK="${PUERTO_STOCK:-8511}"   # Stock de Piso, servicio aparte
 BIND="${BIND:-0.0.0.0}"          # 0.0.0.0 = red interna + Tailscale (como los otros tableros); 127.0.0.1 = solo tailscale serve
 SVC_USER="${USUARIO_SERVICIO:-tablero-sigma}"
 ORIGEN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"           # .../tableros-sigma-deploy/code (raíz del repo)
@@ -77,6 +78,13 @@ systemctl daemon-reload
 systemctl enable tablero-sigma >/dev/null
 systemctl restart tablero-sigma
 
+echo "== Servicio systemd Stock de Piso ($BIND:$PUERTO_STOCK) =="
+sed -e "s|@APP_DIR@|$APP_DIR|g" -e "s|@PUERTO_STOCK@|$PUERTO_STOCK|g" -e "s|@BIND@|$BIND|g" -e "s|@SVC_USER@|$SVC_USER|g" \
+    "$APP_DIR/deploy/tablero-stock.service" > /etc/systemd/system/tablero-stock.service
+systemctl daemon-reload
+systemctl enable tablero-stock >/dev/null
+systemctl restart tablero-stock
+
 echo "== Cron del ETL (06:00 y 16:00 de Salta = 09:00 y 19:00 UTC) y rotación de logs =="
 sed -e "s|@APP_DIR@|$APP_DIR|g" -e "s|@SVC_USER@|$SVC_USER|g" "$APP_DIR/deploy/cron-tableros" > /etc/cron.d/tablero-sigma
 chmod 644 /etc/cron.d/tablero-sigma
@@ -85,7 +93,8 @@ cp "$APP_DIR/deploy/logrotate-tableros" /etc/logrotate.d/tablero-sigma
 sleep 3
 echo
 systemctl --no-pager --lines=0 status tablero-sigma | head -5 || true
-echo "Escuchando:"; ss -ltn | grep ":$PUERTO " || echo "  (todavía no escucha: mirá 'journalctl -u tablero-sigma -n 50')"
+echo "Escuchando:"; ss -ltn | grep ":$PUERTO_STOCK " || echo "  (stock todavía no escucha: journalctl -u tablero-stock -n 50)"
+ss -ltn | grep ":$PUERTO " || echo "  (todavía no escucha: mirá 'journalctl -u tablero-sigma -n 50')"
 echo "Zona horaria del servidor: $(timedatectl show -p Timezone --value 2>/dev/null || date +%Z). El cron está escrito en UTC: 09:00 UTC = 06:00 Salta y 19:00 UTC = 16:00 Salta."
 echo
 echo "Siguiente paso (acceso por Tailscale con HTTPS):"

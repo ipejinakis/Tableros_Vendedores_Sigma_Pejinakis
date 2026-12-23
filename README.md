@@ -73,7 +73,7 @@ mostrar "actualizado a las HH:MM" y avisar si la última corrida falló. El ETL 
 
 ## Stock de Piso
 
-Tablero para gerentes y supervisor (se elige en la barra lateral). Cálculo en `src/sigma_conn/stock.py`, pantalla en `dashboards/stock.py`.
+Tablero solo para gerencia (servicio propio: `streamlit run dashboards/stock_app.py --server.port 8511`, `https://tablerosstock.pejinakisit.com`). Cálculo en `src/sigma_conn/stock.py`, pantalla en `dashboards/stock.py`.
 
 - Stock físico en **bultos** (unidades / unidades por bulto). Depósitos por defecto: 01, 02, 44 y 12 (hay depósitos de control, auxiliar y scrap que no se deben sumar).
 - Venta promedio: últimos 6 meses cerrados / 6. Participación sobre la venta en $ del proveedor. ABC sobre el acumulado: A hasta 50 %, B hasta 85 %, C el resto.

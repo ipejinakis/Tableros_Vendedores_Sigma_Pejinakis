@@ -1,4 +1,4 @@
-"""Tablero Stock de Piso (gerentes y supervisor). La lógica está en `sigma_conn.stock`; acá solo hay diseño."""
+"""Tablero Stock de Piso (solo gerencia). La lógica está en `sigma_conn.stock`; acá solo hay diseño."""
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -28,8 +28,8 @@ DEPOSITOS_POR_DEFECTO = ("01", "02", "44", "12")   # SALTA, MORILLO, CAFAYATE y 
 COLOR_ROT = {"Mayor Rot.": "#40dd60", "Media Rot.": "#ffff40", "Baja Rot.": "#ff6464"}
 
 _sesion = st.session_state.get("usuario")
-if not _sesion or _sesion.get("rol") not in ("gerente", "supervisor") or _sesion.get("debe_cambiar"):
-    st.error("Acceso restringido: entrá por dashboards/app.py con tu usuario y clave.")
+if not _sesion or _sesion.get("rol") != "gerente" or _sesion.get("debe_cambiar"):
+    st.error("Acceso restringido: entrá por dashboards/stock_app.py con tu usuario y clave.")
     st.stop()
 
 
