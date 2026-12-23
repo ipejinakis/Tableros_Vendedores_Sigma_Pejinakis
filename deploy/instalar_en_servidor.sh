@@ -71,6 +71,17 @@ chmod 700 "$APP_DIR/data"
 [ -f "$APP_DIR/.env" ] && chmod 600 "$APP_DIR/.env"
 find "$APP_DIR/data/auth" -type f -exec chmod 600 {} \; 2>/dev/null || true
 
+echo "== Ingreso único de gerencia (lectura de auth_config.yaml de tableros-pejinakis) =="
+SSO_CONF="${SSO_CONF:-/opt/tableros-pejinakis/auth_config.yaml}"
+if [ -f "$SSO_CONF" ]; then
+  command -v setfacl >/dev/null || apt-get install -y -qq acl >/dev/null
+  setfacl -m "u:$SVC_USER:r" "$SSO_CONF"
+  runuser -u "$SVC_USER" -- test -r "$SSO_CONF" && echo "   $SVC_USER puede leer $SSO_CONF" \
+    || echo "   AVISO: $SVC_USER no puede leer $SSO_CONF (revisar permisos de la carpeta): el ingreso único queda apagado"
+else
+  echo "   AVISO: no está $SSO_CONF: el ingreso único queda apagado"
+fi
+
 echo "== Servicio systemd ($BIND:$PUERTO) =="
 sed -e "s|@APP_DIR@|$APP_DIR|g" -e "s|@PUERTO@|$PUERTO|g" -e "s|@BIND@|$BIND|g" -e "s|@SVC_USER@|$SVC_USER|g" \
     "$APP_DIR/deploy/tablero-sigma.service" > /etc/systemd/system/tablero-sigma.service

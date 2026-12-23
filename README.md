@@ -98,3 +98,6 @@ Tablero solo para gerencia (servicio propio: `streamlit run dashboards/stock_app
 - [ ] Definir con los gerentes los KPIs y cargar el Excel de objetivos (unidades).
 - [ ] Pedidos (`ExportPedidos`): confirmar cómo traer los cumplidos/anulados antes de incluirlos.
 - [ ] Dashboards Streamlit + login (gerentes ven todo; vendedores solo su `vendedor_id`).
+
+## Ingreso único de gerencia
+Quien tenga rol `gerencia` en `auth_config.yaml` de tableros-pejinakis entra a Ventas y Stock con esa cuenta y no vuelve a loguearse al cambiar de tablero (por `*.pejinakisit.com`). Vendedores y supervisores siguen con sus usuarios de SIGMA. Lógica en `src/sigma_conn/sso.py`.

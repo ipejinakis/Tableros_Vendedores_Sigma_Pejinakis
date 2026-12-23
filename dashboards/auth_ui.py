@@ -20,6 +20,7 @@ import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
 from sigma_conn import auth as A  # noqa: E402
+from sigma_conn import sso as SSO  # noqa: E402
 import estilo_pej as E  # noqa: E402
 from estilo import mostrar_logo  # noqa: E402
 
@@ -83,6 +84,42 @@ def _recordar(store: A.UsuariosStore, usuario: str) -> None:
         st.session_state["_cookie_accion"] = ("set", token)
 
 
+def _aplicar_cookie_sso() -> None:
+    """Escribe o borra la cookie compartida de gerencia (la de `.pejinakisit.com`) si quedó pendiente."""
+    accion = st.session_state.pop("_sso_accion", None)
+    conf = SSO.leer_config() if accion else None
+    if not conf:
+        return
+    modo, token, mantener = accion
+    nombre, dominio = conf["cookie"]["name"], conf["cookie"].get("domain")
+    atributos = "; path=/; SameSite=Strict" + (f"; domain={dominio}" if dominio else "")
+    if modo == "borrar":
+        atributos += "; max-age=0"
+    elif mantener:
+        atributos += f"; max-age={int(float(conf['cookie']['expiry_days']) * 86400)}"
+    js = (f"<script>try{{const p=window.parent;const sec=p.location.protocol==='https:'?'; Secure':'';"
+          f"p.document.cookie={json.dumps(nombre)}+'='+{json.dumps(token)}+{json.dumps(atributos)}+sec;"
+          f"}}catch(e){{}}</script>")
+    components.html(js, height=0)
+
+
+def _sesion_sso(sesion: dict | None) -> dict | None:
+    """Ingreso único de gerencia: revalida la sesión abierta o toma la cookie de los otros tableros."""
+    conf = SSO.leer_config()
+    if sesion and sesion.get("sso"):      # se revalida en cada recarga: si le sacaron el rol, se cierra
+        actual = SSO.sesion_de(conf, sesion["usuario"]) if conf else None
+        if not actual:
+            st.session_state.clear()
+        return actual
+    if sesion or not conf or st.session_state.get("_sso_salio"):
+        return sesion
+    try:
+        token = st.context.cookies.get(conf["cookie"]["name"])
+    except Exception:
+        return None
+    return SSO.validar_token(conf, token)
+
+
 def _formulario_cambio(store: A.UsuariosStore, usuario: str, clave: str, obligatorio: bool) -> bool:
     """Dibuja el formulario de cambio de clave; devuelve True si se cambió."""
     with st.form(f"cambio_{clave}", clear_on_submit=True):
@@ -109,7 +146,12 @@ def requerir_login() -> dict:
     """Devuelve la sesión del usuario ingresado; si no hay, muestra el ingreso y detiene la página."""
     store = A.UsuariosStore(A.ruta_usuarios())
     _aplicar_cookie()
-    sesion = st.session_state.get("usuario")
+    _aplicar_cookie_sso()
+    sesion = _sesion_sso(st.session_state.get("usuario"))
+    if sesion:
+        st.session_state["usuario"] = sesion
+    if sesion and sesion.get("sso"):
+        return sesion
     if not sesion:      # recarga de la página: ¿quedó una sesión mantenida en este navegador?
         token = _cookie_del_navegador()
         sesion = _sesiones(store).validar(token)
@@ -154,6 +196,15 @@ def requerir_login() -> dict:
                 aud.registrar("ingreso_bloqueado", usuario, ip)
                 st.error(f"Demasiados intentos. Probá de nuevo en {espera // 60 + 1} minuto(s).")
             else:
+                conf = SSO.leer_config()
+                sesion = SSO.autenticar(conf, usuario, clave) if conf else None
+                if sesion:      # gerencia: misma cuenta y misma cookie que los otros tableros
+                    lim.ok(usuario)
+                    aud.registrar("ingreso_ok", sesion["usuario"], ip, extra="gerencia")
+                    st.session_state.pop("_sso_salio", None)
+                    st.session_state["usuario"] = sesion
+                    st.session_state["_sso_accion"] = ("set", SSO.emitir_token(conf, sesion["usuario"]), mantener)
+                    st.rerun()
                 sesion = store.autenticar(usuario, clave)
                 if sesion:
                     lim.ok(usuario)
@@ -182,11 +233,12 @@ def bloque_usuario(sesion: dict) -> None:
     rol = ROL_TXT.get(sesion["rol"], sesion["rol"])
     sb.markdown(f'<div class="pj-user"><b>{escape(str(sesion["nombre"]))}</b><span>{escape(str(rol))}</span></div>',
                 unsafe_allow_html=True)
-    with sb.expander("Cambiar mi clave"):
-        us = A.UsuariosStore(A.ruta_usuarios())
-        if _formulario_cambio(us, sesion["usuario"], "voluntario", obligatorio=False) and st.session_state.get("_token"):
-            _recordar(us, sesion["usuario"])    # cambiar la clave invalida la cookie vieja: se entrega una nueva
-            _aplicar_cookie()
+    if not sesion.get("sso"):      # la clave de gerencia se administra en tableros-pejinakis
+        with sb.expander("Cambiar mi clave"):
+            us = A.UsuariosStore(A.ruta_usuarios())
+            if _formulario_cambio(us, sesion["usuario"], "voluntario", obligatorio=False) and st.session_state.get("_token"):
+                _recordar(us, sesion["usuario"])    # cambiar la clave invalida la cookie vieja: se entrega una nueva
+                _aplicar_cookie()
     if sb.button("Cerrar sesión"):
         token = st.session_state.get("_token") or _cookie_del_navegador()
         _almacen = A.UsuariosStore(A.ruta_usuarios())
@@ -194,6 +246,9 @@ def bloque_usuario(sesion: dict) -> None:
         _auditoria(_almacen).registrar("salida", sesion["usuario"], _ip_cliente())
         st.session_state.clear()
         st.session_state["_cookie_accion"] = ("borrar", "")
+        if sesion.get("sso"):      # cierra la sesión en todos los tableros de este navegador
+            st.session_state["_sso_salio"] = True
+            st.session_state["_sso_accion"] = ("borrar", "", False)
         st.rerun()
     try:
         from sigma_conn import tableros as TB
