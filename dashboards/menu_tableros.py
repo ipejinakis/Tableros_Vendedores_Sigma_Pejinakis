@@ -14,7 +14,7 @@ TABLEROS = [
     {"titulo": "Rentabilidad", "grupo": "Análisis", "url": "https://tablerosrentabilidad.pejinakisit.com", "roles": ("gerente",)},
     {"titulo": "Control tower", "grupo": "Gerencia", "url": "https://tablerostorre.pejinakisit.com", "roles": ("gerente",)},
     {"titulo": "Ventas", "grupo": "Análisis", "url": "https://tablerosventas.pejinakisit.com", "roles": None},
-    {"titulo": "Stock de Piso", "grupo": "Análisis", "url": "https://tablerosstock.pejinakisit.com",
+    {"titulo": "Stock de Piso", "grupo": "Análisis", "url": "https://tablerosstockdepiso.pejinakisit.com",
      "roles": ("gerente",)},
     # "Chequeo de transferencias" (Finanzas) está apagado en tableros.yaml hasta publicar su hostname.
 ]
