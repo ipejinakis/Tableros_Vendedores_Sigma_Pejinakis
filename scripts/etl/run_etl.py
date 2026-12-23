@@ -29,7 +29,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--desde", type=date.fromisoformat, help="YYYY-MM-DD (default: hoy - SIGMA_WINDOW_DAYS)")
     ap.add_argument("--hasta", type=date.fromisoformat, help="YYYY-MM-DD (default: hoy)")
-    ap.add_argument("--solo", choices=["all", "dims", "ventas"], default="all")
+    ap.add_argument("--solo", choices=["all", "dims", "ventas", "stock"], default="all")
     ap.add_argument("--chunk-dias", type=int, help="días por pedido a la API (default SIGMA_CHUNK_DAYS)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()

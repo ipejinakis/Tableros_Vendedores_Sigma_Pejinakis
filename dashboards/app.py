@@ -46,7 +46,10 @@ E.aplicar_estilo()                      # el CSS del proyecto también vale para
 usuario = auth_ui.requerir_login()
 E.barra_lateral_nav("Ventas", usuario["rol"])      # el menú va primero; cada rol ve solo los tableros que le corresponden
 st.session_state["_pj_bloque_ok"] = False
-vista = "gerentes.py" if A.ve_todo(usuario) else "vendedor.py"
+vista = "vendedor.py"
+if A.ve_todo(usuario):   # gerentes y supervisor eligen tablero; el vendedor solo ve el suyo
+    elegido = st.sidebar.radio("Tablero de ventas", ["Facturación y objetivos", "Stock de Piso"], key="vista_ventas")
+    vista = "stock.py" if elegido == "Stock de Piso" else "gerentes.py"
 try:
     runpy.run_path(str(HERE / vista), run_name="__main__")
 finally:

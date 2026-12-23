@@ -26,7 +26,7 @@ TEXT_COLS = {
     "cliente_id", "vendedor_id", "articulo_id", "supervisor_id", "empresa", "sucursal",
     "rubro_cod", "linea_cod", "division_cod", "grupo_cod", "proveedor_cod",
     "comprobante_codigo", "comprobante_numero", "cliente_madre_id", "vendedor_predeterminado_id",
-    "reparto_id",
+    "reparto_id", "deposito_id",
 }
 
 

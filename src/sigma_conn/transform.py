@@ -330,6 +330,42 @@ def build_dim_articulo(rows: list[dict]) -> pd.DataFrame:
     return out.drop_duplicates("articulo_id", keep="last").reset_index(drop=True)
 
 
+def build_dim_deposito(rows: list[dict]) -> pd.DataFrame:
+    return pd.DataFrame({"deposito_id": [str(r.get("codigo", "")).strip() for r in rows],
+                         "descripcion": [str(r.get("descripcion") or "").strip() for r in rows]},
+                        columns=["deposito_id", "descripcion"])
+
+
+def build_stock(rows: list[dict]) -> pd.DataFrame:
+    """ExportStock con completo=S (una fila por artículo, depósito y lote), sumado por artículo y depósito."""
+    campos = {"stockFisico": "stock_fisico", "stock": "stock_disponible",
+              "stockReservado": "stock_reservado", "stockBloqueado": "stock_bloqueado"}
+    df = pd.DataFrame({"articulo_id": [str(r.get("articuloId", "")).strip() for r in rows],
+                       "deposito_id": [str(r.get("deposito") or "01").strip() for r in rows],
+                       **{n: [r.get(o) for r in rows] for o, n in campos.items()}})
+    for n in campos.values():
+        df[n] = pd.to_numeric(df[n], errors="coerce").fillna(0.0)
+    return df.groupby(["articulo_id", "deposito_id"], as_index=False)[list(campos.values())].sum()
+
+
+def build_ultima_compra(rows: list[dict]) -> pd.DataFrame:
+    """ExportFacturasCompra -> la compra más reciente de cada artículo (por fecha de ingreso), costo por unidad
+    sin IVA con el descuento del ítem. Se ignoran notas de crédito y renglones sin precio (bonificaciones).
+    SUPUESTO a verificar con explorar_stock.py: `descuento` es un porcentaje."""
+    filas = []
+    for f in rows:
+        if "CREDITO" in str(f.get("comprobanteTipo", "")).upper().replace("É", "E"):
+            continue
+        fecha = str(f.get("fechaIngreso") or f.get("fechaFactura") or "")[:10]
+        for it in f.get("items") or []:
+            precio = float(it.get("precioUnitario") or 0) * (1 - float(it.get("descuento") or 0) / 100)
+            if precio > 0 and float(it.get("cantidad") or 0) > 0:
+                filas.append((str(it.get("articuloId", "")).strip(), fecha, f.get("id") or 0, precio))
+    df = pd.DataFrame(filas, columns=["articulo_id", "fecha_compra", "_id", "costo_unitario"])
+    df = df.sort_values(["fecha_compra", "_id"], kind="stable").drop_duplicates("articulo_id", keep="last")
+    return df.drop(columns="_id").reset_index(drop=True)
+
+
 def build_dim_vendedor(rows: list[dict]) -> pd.DataFrame:
     df = _df(rows)
     if df.empty:

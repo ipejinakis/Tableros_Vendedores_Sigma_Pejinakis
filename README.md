@@ -71,6 +71,17 @@ mostrar "actualizado a las HH:MM" y avisar si la última corrida falló. El ETL 
   Concilia con el subtotal de la factura en ~86% de los casos; **falta investigar el resto**.
 - Hay días sin facturación (ej. 15/09/2026): no es un error de carga.
 
+## Stock de Piso
+
+Tablero para gerentes y supervisor (se elige en la barra lateral). Cálculo en `src/sigma_conn/stock.py`, pantalla en `dashboards/stock.py`.
+
+- Stock físico en **bultos** (unidades / unidades por bulto). Depósitos por defecto: 01, 02, 44 y 12 (hay depósitos de control, auxiliar y scrap que no se deben sumar).
+- Venta promedio: últimos 6 meses cerrados / 6. Participación sobre la venta en $ del proveedor. ABC sobre el acumulado: A hasta 50 %, B hasta 85 %, C el resto.
+- Costo: última factura de compra (365 días); si no hay, el de la ficha del artículo.
+- El ETL actualiza stock y compras en la corrida completa y en `--solo ventas`; `--solo stock` actualiza solo eso. La API da la foto actual, sin historial.
+- Primera carga: `python scripts/etl/run_etl.py --solo ventas --desde 2026-06-01` (unos 11 minutos).
+- `python scripts/analisis/explorar_stock.py`: depósitos, stock por depósito y comparación de costos.
+
 ## Seguridad
 
 - El token de `Api_Sigma` también permite **escribir** en el ERP. El cliente solo admite `Export*`,

@@ -75,6 +75,33 @@ def load_dims(client: SigmaClient, store: Store, only: set[str] | None = None) -
     return out
 
 
+def load_stock(client: SigmaClient, store: Store) -> dict[str, int]:
+    """Foto del stock al momento de la corrida (reemplaza la anterior). La API no guarda historial."""
+    depositos = T.build_dim_deposito(client.get_all("ExportStockDepositos"))
+    stock = T.build_stock(client.get_all("ExportStock", {"completo": "S", "vernegativo": "S"}))
+    if stock.empty:   # no pisar la foto anterior con nada
+        raise ValueError("ExportStock no devolvió filas")
+    store.write_table("dim_deposito", depositos)
+    store.write_table("stock", stock)
+    log.info("stock: %d filas | depósitos: %d", len(stock), len(depositos))
+    return {"stock": len(stock), "dim_deposito": len(depositos)}
+
+
+DIAS_COMPRAS = 365   # hasta dónde mirar para atrás la última compra de cada artículo
+
+
+def load_compras(client: SigmaClient, store: Store, hoy: date) -> dict[str, int]:
+    """Última compra de cada artículo (para valorizar el stock)."""
+    rows = client.get_all("ExportFacturasCompra", {"dde": (hoy - timedelta(days=DIAS_COMPRAS)).isoformat(),
+                                                   "hta": hoy.isoformat()})
+    df = T.build_ultima_compra(rows)
+    if df.empty:   # no pisar la tabla anterior con nada
+        raise ValueError("ExportFacturasCompra no devolvió compras")
+    store.write_table("ultima_compra", df)
+    log.info("ultima_compra: %d artículos", len(df))
+    return {"ultima_compra": len(df)}
+
+
 def load_ventas(client: SigmaClient, store: Store, dde: date, hta: date, chunk_days: int) -> dict[str, int]:
     """Carga ventas + cabeceras de factura para [dde, hta] en tramos.
 
@@ -111,7 +138,7 @@ def load_ventas(client: SigmaClient, store: Store, dde: date, hta: date, chunk_d
 
 def run(client: SigmaClient, store: Store, *, dde: date, hta: date, chunk_days: int,
         what: str = "all") -> dict:
-    """Corrida completa. ``what``: all | dims | ventas."""
+    """Corrida completa. ``what``: all | dims | ventas | stock (all y ventas también actualizan el stock)."""
     if hta < dde:
         raise ValueError(f"Rango inválido: {dde}..{hta}")
     t0 = time.time()
@@ -122,6 +149,20 @@ def run(client: SigmaClient, store: Store, *, dde: date, hta: date, chunk_days: 
             counts.update(load_dims(client, store))
         if what in ("all", "ventas"):
             counts.update(load_ventas(client, store, dde, hta, chunk_days))
+        if what in ("all", "ventas", "stock"):
+            try:
+                counts.update(load_stock(client, store))
+            except Exception as exc:  # noqa: BLE001
+                if what == "stock":
+                    raise
+                # el stock no tiene que voltear la carga de ventas; queda la foto anterior y se registra
+                log.error("stock: no se pudo actualizar: %s", exc)
+                result["stock_error"] = str(exc)[:300]
+            try:
+                counts.update(load_compras(client, store, hta))
+            except Exception as exc:  # noqa: BLE001
+                log.error("compras: no se pudieron actualizar: %s", exc)
+                result["compras_error"] = str(exc)[:300]
         result.update(status="ok", rows=counts)
     except Exception as exc:  # se registra y se re-lanza: el cron debe fallar de forma visible
         result.update(status="error", error=str(exc)[:500])
