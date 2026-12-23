@@ -57,6 +57,7 @@ class Store:
         fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
         os.close(fd)
         try:
+            os.chmod(tmp, 0o640)  # mkstemp crea con 600: el DW (grupo del servicio) tiene que poder leer
             if self.fmt == "parquet":
                 df.to_parquet(tmp, index=False)
             else:

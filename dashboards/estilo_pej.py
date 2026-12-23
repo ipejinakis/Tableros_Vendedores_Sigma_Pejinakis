@@ -121,6 +121,30 @@ def _css_componentes() -> str:
     return css
 
 
+def tema_claro_por_defecto() -> None:
+    """La primera vez que se abre cada dirección deja el tema en claro; después manda lo que elija la persona (menú ☰).
+
+    Streamlit no tiene una opción para esto sin sacar el selector claro/oscuro: se guarda la elección donde él la lee
+    (localStorage `stActiveTheme-<ruta>-v2`, formato de Streamlit 1.61) y se recarga una sola vez.
+    """
+    import streamlit.components.v1 as components
+
+    components.html("""<script>
+      try {
+        const p = window.parent, ls = p.localStorage, marca = "pj_tema_claro";
+        if (!ls.getItem(marca)) {
+          const clave = "stActiveTheme-" + p.location.pathname + "-v2", claro = JSON.stringify("Light");
+          const antes = ls.getItem(clave);
+          ls.setItem(clave, claro);
+          ls.setItem(marca, "1");
+          if (antes !== claro && ls.getItem(marca) === "1") {      // recarga desde la página, no desde el iframe
+            const s = p.document.createElement("script"); s.textContent = "location.reload()"; p.document.body.appendChild(s);
+          }
+        }
+      } catch (e) {}
+    </script>""", height=0)
+
+
 def aplicar_estilo() -> None:
     """Inyecta el CSS del proyecto. Llamar en cada ejecución del script, justo después de `st.set_page_config`."""
     st.markdown(_CSS, unsafe_allow_html=True)

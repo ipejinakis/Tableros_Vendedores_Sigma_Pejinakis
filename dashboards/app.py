@@ -43,6 +43,7 @@ import estilo_pej as E  # noqa: E402
 from sigma_conn import auth as A  # noqa: E402
 
 E.aplicar_estilo()                      # el CSS del proyecto también vale para la pantalla de ingreso
+E.tema_claro_por_defecto()
 usuario = auth_ui.requerir_login()
 E.barra_lateral_nav("Ventas", usuario["rol"])   # el menú va primero; cada rol ve solo los que le corresponden
 st.session_state["_pj_bloque_ok"] = False

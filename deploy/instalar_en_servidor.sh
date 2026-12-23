@@ -67,7 +67,13 @@ PYEOF
 
 echo "== Permisos =="
 chown -R "$SVC_USER":"$SVC_USER" "$APP_DIR" "$LOG_DIR"
-chmod 700 "$APP_DIR/data"
+# El DW (dw-logistica, cron de DW_USER) lee data/silver y data/_meta: entra por el grupo del servicio. data/auth queda cerrado.
+DW_USER="${DW_USER:-administrador}"
+chmod 750 "$APP_DIR/data"
+chmod 700 "$APP_DIR/data/auth"
+find "$APP_DIR/data/silver" "$APP_DIR/data/_meta" -type d -exec chmod 750 {} +
+find "$APP_DIR/data/silver" "$APP_DIR/data/_meta" -type f -exec chmod 640 {} +
+if id "$DW_USER" >/dev/null 2>&1; then usermod -aG "$SVC_USER" "$DW_USER"; fi
 [ -f "$APP_DIR/.env" ] && chmod 600 "$APP_DIR/.env"
 find "$APP_DIR/data/auth" -type f -exec chmod 600 {} \; 2>/dev/null || true
 
